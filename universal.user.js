@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.4
+// @version      2026.12.5
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -2289,7 +2289,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.4"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.5"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -2527,21 +2527,14 @@
           .join("") ||
         `<div style="padding:12px;text-align:center;color:#555;">${profQ ? t("list.notFound") : t("list.empty")}</div>`;
 
-      // Клик по нику/ID — открыть профиль
+      // Клик по нику/ID — открыть профиль (ЛКМ — здесь, средняя кнопка — новая вкладка)
       profList.querySelectorAll("[data-open]").forEach((a) => {
-        a.onclick = (e) => {
-          e.preventDefault();
-          openProfile(a.dataset.open);
-        };
+        bindProfileLink(a, (newTab) => openProfile(a.dataset.open, newTab));
       });
 
       // Клик по нику — открыть профиль (если связь есть)
       nickList.querySelectorAll("[data-nick-link]").forEach((a) => {
-        a.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openProfileByNick(a.dataset.nickLink);
-        };
+        bindProfileLink(a, (newTab) => openProfileByNick(a.dataset.nickLink, newTab));
       });
 
       // Nick edit handlers
@@ -3172,23 +3165,41 @@
     };
 
     // ===== Запомнить сайт: паттерн URL → ID профиля =====
-    // Открыть профиль пользователя: подставляем ID в запомненный шаблон URL
-    function openProfile(id) {
+    // Ссылка на профиль: строим URL по шаблону (или фолбэк через текущий адрес)
+    function profileUrl(id) {
       const tmpl = DATA.settings.profileUrlTemplate || "";
       if (tmpl && tmpl.includes("{id}")) {
-        window.open(tmpl.split("{id}").join(encodeURIComponent(id)), "_blank");
-        return;
+        return tmpl.split("{id}").join(encodeURIComponent(id));
       }
       // Фолбэк: заменить текущий ID в адресе на нужный (если мы на профиле)
       const cur = getEffectiveUserId();
       if (cur && location.href.includes(cur)) {
-        window.open(
-          location.href.split(cur).join(encodeURIComponent(id)),
-          "_blank",
-        );
-        return;
+        return location.href.split(cur).join(encodeURIComponent(id));
       }
-      showToast(t("toast.needTemplate"), true);
+      return null;
+    }
+
+    // ЛКМ — в текущей вкладке; средняя кнопка (вызывает с newTab) — в новой
+    function openProfile(id, newTab = false) {
+      const url = profileUrl(id);
+      if (!url) return showToast(t("toast.needTemplate"), true);
+      if (newTab) window.open(url, "_blank");
+      else location.href = url;
+    }
+
+    // Кликабельный элемент профиля: ЛКМ — здесь, средняя кнопка — новая вкладка
+    function bindProfileLink(el, open) {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        open(false);
+      });
+      el.addEventListener("auxclick", (e) => {
+        if (e.button !== 1) return;
+        e.preventDefault();
+        e.stopPropagation();
+        open(true);
+      });
     }
 
     // Профили, у которых ник точно совпадает с данным (регистр важен)
@@ -3200,11 +3211,11 @@
     }
 
     // Ник в списке → профиль: один сразу, несколько — выбор из списка
-    function openProfileByNick(nick) {
+    function openProfileByNick(nick, newTab = false) {
       const matches = profsByNick(nick);
       if (!matches.length) return;
       if (matches.length === 1) {
-        openProfile(matches[0][0]);
+        openProfile(matches[0][0], newTab);
         return;
       }
       showProfileChooser(nick, matches);
@@ -3238,11 +3249,15 @@
         if (e.target === overlay) close();
       });
       overlay.querySelectorAll("[data-choose]").forEach((b) => {
-        b.onclick = () => {
-          const v = b.dataset.choose;
-          if (v !== "close") openProfile(v);
+        const id = b.dataset.choose;
+        if (id === "close") {
+          b.onclick = close;
+          return;
+        }
+        bindProfileLink(b, (newTab) => {
+          openProfile(id, newTab);
           close();
-        };
+        });
       });
     }
 
