@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.6
+// @version      2026.12.7
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -1167,6 +1167,22 @@
                 flex: 1;
                 display: flex;
             }
+            /* Многострочный текст профиля — во всю высоту строки, сверху вниз.
+               Без height:100% — иначе flex не растягивает и высота садится */
+            .vm-textarea-fill {
+                align-self: stretch;
+                min-height: 0;
+                resize: none;
+                line-height: 1.4;
+                scrollbar-width: thin;
+                scrollbar-color: rgba(102,126,234,0.35) transparent;
+            }
+            .vm-textarea-fill::-webkit-scrollbar { width: 6px; }
+            .vm-textarea-fill::-webkit-scrollbar-track { background: transparent; }
+            .vm-textarea-fill::-webkit-scrollbar-thumb {
+                background: rgba(102,126,234,0.35);
+                border-radius: 3px;
+            }
 
             /* ===== Settings ===== */
             .vm-setting-row {
@@ -1807,7 +1823,7 @@
                             <button type="button" class="vm-pick-btn" id="vmPickProfNick" title="${t("pick.icon")}">⌖</button>
                         </div>
                     </div>
-                    <input class="vm-input" id="vmNewProfText" placeholder="${t("ph.msgText")}">
+                    <textarea class="vm-input vm-textarea-fill" id="vmNewProfText" placeholder="${t("ph.msgText")}"></textarea>
                     <button class="vm-btn vm-btn-primary" id="vmAddProf">+</button>
                 </div>
                 <button class="vm-btn vm-btn-ghost" id="vmRememberSite" style="margin-top:6px;width:100%;">${t("prof.rememberSite")}</button>
@@ -2287,7 +2303,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.6"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.7"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
