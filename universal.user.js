@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.3
+// @version      2026.12.4
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -50,6 +50,9 @@
         dvdSpeed: 120,
         fabOpacity: 100,
         userIdPatterns: ["[?&]u=(\\d+)", "/profile/(\\d+)", "/member/(\\d+)"],
+        profileUrlTemplate: "",
+        nickSort: "date-desc",
+        profSort: "date-desc",
         winPos: null,
         fabPos: null,
         uiOpen: false,
@@ -58,20 +61,45 @@
     };
     if (!raw) return def;
     const parsed = JSON.parse(raw);
-    // Миграция: если значение ника — строка, конвертируем в объект
-    for (const [k, v] of Object.entries(parsed.nicknames || {})) {
-      if (typeof v === "string") {
-        parsed.nicknames[k] = { label: v, color: null, note: "" };
-      }
-    }
-    // Дозаполняем недостающие настройки дефолтами (для старых сохранений)
+    // Дозаполняем недостающие структуры дефолтами (для старых сохранений)
     if (!parsed.nicknames) parsed.nicknames = {};
     if (!parsed.profileMessages) parsed.profileMessages = {};
     if (!parsed.settings) parsed.settings = {};
+    // Миграция ников: строка → объект, createdAt по порядку вставки
+    let ni = 0;
+    for (const [k, v] of Object.entries(parsed.nicknames)) {
+      if (typeof v === "string") {
+        parsed.nicknames[k] = { label: v, color: null, note: "", createdAt: ni };
+      } else if (v.createdAt === undefined) {
+        parsed.nicknames[k] = { ...v, createdAt: ni };
+      }
+      ni++;
+    }
+    // Миграция профилей: строка → {msg, nick, createdAt}
+    let pi = 0;
+    for (const [k, v] of Object.entries(parsed.profileMessages)) {
+      if (typeof v === "string") {
+        parsed.profileMessages[k] = { msg: v, nick: "", createdAt: pi };
+      } else if (v.msg === undefined) {
+        parsed.profileMessages[k] = { msg: String(v), nick: "", createdAt: pi };
+      } else if (v.createdAt === undefined) {
+        parsed.profileMessages[k] = { ...v, createdAt: pi };
+      }
+      pi++;
+    }
     for (const [k, v] of Object.entries(def.settings)) {
       if (parsed.settings[k] === undefined) parsed.settings[k] = v;
     }
     return parsed;
+  }
+
+  // Получить объект профиля: {msg, nick, createdAt}
+  function getProfData(id) {
+    const v = DATA.profileMessages[id];
+    if (v === undefined) return null;
+    return typeof v === "string"
+      ? { msg: v, nick: "", createdAt: 0 }
+      : v;
   }
 
   // Получить объект ника (с fallback для старых данных)
@@ -471,6 +499,7 @@
       "pick.bannerSingle": "Picking a nick: LMB — confirm, Esc — exit",
       "pick.bannerBulk": "Picking nicks: LMB — add line, Esc — exit",
       "prof.rememberSite": "🌐 Remember site",
+      "prof.rememberSiteSaved": "✓ Site remembered",
       "prof.rememberTitle": "Site pattern (profile ID)",
       "prof.rememberUrl": "Test URL",
       "prof.rememberIdPh": "ID on this page (for generation)",
@@ -485,6 +514,16 @@
       "toast.patternExists": "Such pattern already exists",
       "toast.patternInvalid": "⚠ Invalid regex",
       "toast.patternNoId": "ID not found in URL",
+      "toast.needTemplate": "Save the site pattern first (Remember site)",
+      "sort.newFirst": "Newest first",
+      "sort.oldFirst": "Oldest first",
+      "sort.nameAsc": "Name A→Z",
+      "sort.nameDesc": "Name Z→A",
+      "sort.idAsc": "ID ↑",
+      "sort.idDesc": "ID ↓",
+      "choose.title": "Choose a profile",
+      "choose.forNick": "Several profiles are linked to \"{nick}\"",
+      "choose.openProfile": "Open profile",
       "steam.auto": "⚡ Steam page — data detected automatically",
       "steam.profilePh": "Profile label",
       "steam.addProfile": "➕ Profile",
@@ -600,6 +639,7 @@
       "pick.bannerSingle": "Выбор ника: ЛКМ — подтвердить, Esc — выход",
       "pick.bannerBulk": "Выбор ников: ЛКМ — добавить, Esc — выход",
       "prof.rememberSite": "🌐 Запомнить сайт",
+      "prof.rememberSiteSaved": "✓ Сайт запомнен",
       "prof.rememberTitle": "Паттерн сайта (ID профиля)",
       "prof.rememberUrl": "URL для проверки",
       "prof.rememberIdPh": "ID на этой странице (для генерации)",
@@ -614,6 +654,16 @@
       "toast.patternExists": "Такой паттерн уже есть",
       "toast.patternInvalid": "⚠ Неверный regex",
       "toast.patternNoId": "ID не найден в URL",
+      "toast.needTemplate": "Сначала сохраните паттерн сайта (Запомнить сайт)",
+      "sort.newFirst": "Сначала новые",
+      "sort.oldFirst": "Сначала старые",
+      "sort.nameAsc": "Имя А→Я",
+      "sort.nameDesc": "Имя Я→А",
+      "sort.idAsc": "ID ↑",
+      "sort.idDesc": "ID ↓",
+      "choose.title": "Выберите профиль",
+      "choose.forNick": "К нику «{nick}» привязано несколько профилей",
+      "choose.openProfile": "Открыть профиль",
       "steam.auto": "⚡ Страница Steam — данные определены автоматически",
       "steam.profilePh": "Метка для профиля",
       "steam.addProfile": "➕ Профиль",
@@ -1019,6 +1069,11 @@
                 border: 1px solid rgba(255,255,255,0.1);
             }
             .vm-btn-ghost:hover { background: rgba(255,255,255,0.1); color: #fff; }
+            .vm-btn-saved {
+                background: rgba(125,206,160,0.15) !important;
+                color: #7dcea0 !important;
+                border-color: rgba(125,206,160,0.4) !important;
+            }
             .vm-bulk-section>.vm-btn { padding: 5px; }
 
             /* ===== List Items ===== */
@@ -1100,6 +1155,18 @@
                 margin-top: 8px;
             }
             .vm-add-row .vm-input { flex: 1; }
+            /* Колонка ID+ник: оба поля одной ширины, как слот ID в строке */
+            .vm-add-col {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                flex: 1;
+                min-width: 0;
+            }
+            .vm-add-col .vm-input-wrap {
+                flex: 1;
+                display: flex;
+            }
 
             /* ===== Settings ===== */
             .vm-setting-row {
@@ -1352,6 +1419,33 @@
                 transform: none;
             }
             .vm-list-wrap { position: relative; }
+
+            /* ===== Сортировка списков ===== */
+            .vm-sort-row {
+                display: flex;
+                justify-content: flex-end;
+                margin-bottom: 8px;
+            }
+            .vm-sort-select {
+                width: auto !important;
+                flex: unset;
+                padding: 4px 8px !important;
+                font-size: 11px;
+                background: rgba(0,0,0,0.3) !important;
+                cursor: pointer;
+            }
+            .vm-sort-select option { background: #1a1a2e; color: #e0e0e0; }
+
+            /* ===== Ссылка на профиль в списке ===== */
+            .vm-profile-link {
+                color: #a3b1ff;
+                cursor: pointer;
+                text-decoration: none;
+            }
+            .vm-profile-link:hover {
+                text-decoration: underline;
+                color: #c3ccff;
+            }
             .vm-pick-banner {
                 position: absolute;
                 inset: 0;
@@ -1648,6 +1742,14 @@
                     <button class="vm-search-clear" id="vmNickSearchClear">✕</button>
                 </div>
                 <div class="vm-search-count" id="vmNickSearchCount"></div>
+                <div class="vm-sort-row">
+                    <select class="vm-input vm-sort-select" id="vmNickSort">
+                        <option value="date-desc">${t("sort.newFirst")}</option>
+                        <option value="date-asc">${t("sort.oldFirst")}</option>
+                        <option value="name-asc">${t("sort.nameAsc")}</option>
+                        <option value="name-desc">${t("sort.nameDesc")}</option>
+                    </select>
+                </div>
                 <div class="vm-list-wrap">
                     <div class="vm-list" id="vmNickList"></div>
                     <div class="vm-pick-banner" id="vmPickBanner" hidden></div>
@@ -1688,9 +1790,25 @@
                     <button class="vm-search-clear" id="vmProfSearchClear">✕</button>
                 </div>
                 <div class="vm-search-count" id="vmProfSearchCount"></div>
+                <div class="vm-sort-row">
+                    <select class="vm-input vm-sort-select" id="vmProfSort">
+                        <option value="date-desc">${t("sort.newFirst")}</option>
+                        <option value="date-asc">${t("sort.oldFirst")}</option>
+                        <option value="name-asc">${t("sort.nameAsc")}</option>
+                        <option value="name-desc">${t("sort.nameDesc")}</option>
+                        <option value="id-asc">${t("sort.idAsc")}</option>
+                        <option value="id-desc">${t("sort.idDesc")}</option>
+                    </select>
+                </div>
                 <div class="vm-list" id="vmProfileList"></div>
                 <div class="vm-add-row">
-                    <input class="vm-input" id="vmNewProfId" placeholder="${t("ph.userId")}">
+                    <div class="vm-add-col">
+                        <input class="vm-input" id="vmNewProfId" placeholder="${t("ph.userId")}">
+                        <div class="vm-input-wrap">
+                            <input class="vm-input" id="vmNewProfNick" placeholder="${t("ph.nick")}">
+                            <button type="button" class="vm-pick-btn" id="vmPickProfNick" title="${t("pick.icon")}">⌖</button>
+                        </div>
+                    </div>
                     <input class="vm-input" id="vmNewProfText" placeholder="${t("ph.msgText")}">
                     <button class="vm-btn vm-btn-primary" id="vmAddProf">+</button>
                 </div>
@@ -2016,6 +2134,21 @@
     // Search — nicks
     const nickSearch = modal.querySelector("#vmNickSearch");
     const nickSearchClear = modal.querySelector("#vmNickSearchClear");
+    // Сортировка списков
+    const nickSortSel = modal.querySelector("#vmNickSort");
+    const profSortSel = modal.querySelector("#vmProfSort");
+    nickSortSel.value = DATA.settings.nickSort || "date-desc";
+    profSortSel.value = DATA.settings.profSort || "date-desc";
+    nickSortSel.onchange = () => {
+      DATA.settings.nickSort = nickSortSel.value;
+      saveData(DATA);
+      renderLists();
+    };
+    profSortSel.onchange = () => {
+      DATA.settings.profSort = profSortSel.value;
+      saveData(DATA);
+      renderLists();
+    };
     nickSearch.oninput = () => {
       nickSearchClear.classList.toggle("visible", nickSearch.value.length > 0);
       renderLists();
@@ -2105,7 +2238,13 @@
         const text = quickText.value.trim();
         if (!text) return showToast(t("toast.needProfileLabel"), true);
         const exists = !!DATA.profileMessages[steamId64];
-        DATA.profileMessages[steamId64] = text;
+        const prev = getProfData(steamId64);
+        DATA.profileMessages[steamId64] = {
+          msg: text,
+          nick: prev && prev.nick ? prev.nick : currentNick || "",
+          createdAt:
+            prev && prev.createdAt !== undefined ? prev.createdAt : Date.now(),
+        };
         saveData(DATA);
         quickText.value = "";
         renderLists();
@@ -2128,7 +2267,17 @@
           const note = oldNote.includes(profileUrl)
             ? oldNote
             : (oldNote ? oldNote + "\n" + profileUrl : profileUrl);
-          DATA.nicknames[currentNick] = { label, color, note, steamId64 };
+          const prevNick = getNickData(currentNick);
+          DATA.nicknames[currentNick] = {
+            label,
+            color,
+            note,
+            steamId64,
+            createdAt:
+              prevNick && prevNick.createdAt !== undefined
+                ? prevNick.createdAt
+                : Date.now(),
+          };
           saveData(DATA);
           pattern = buildPattern();
           nickLabel.value = "";
@@ -2140,7 +2289,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.3"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.4"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -2266,15 +2415,41 @@
             );
           })
         : allNicks;
+      // Сортировка ников
+      const nickSort = DATA.settings.nickSort || "date-desc";
+      filteredNicks.sort((a, b) => {
+        if (nickSort === "name-asc") return a[0].toLowerCase().localeCompare(b[0].toLowerCase());
+        if (nickSort === "name-desc") return b[0].toLowerCase().localeCompare(a[0].toLowerCase());
+        const da = (typeof a[1] === "object" ? a[1].createdAt : 0) || 0;
+        const db = (typeof b[1] === "object" ? b[1].createdAt : 0) || 0;
+        return nickSort === "date-asc" ? da - db : db - da;
+      });
 
       const allProfs = Object.entries(DATA.profileMessages);
       const filteredProfs = profQ
-        ? allProfs.filter(
-            ([id, text]) =>
+        ? allProfs.filter(([id, d]) => {
+            const msg = typeof d === "string" ? d : d.msg || "";
+            const nick = typeof d === "object" ? d.nick || "" : "";
+            return (
               id.toLowerCase().includes(profQ) ||
-              text.toLowerCase().includes(profQ),
-          )
+              msg.toLowerCase().includes(profQ) ||
+              nick.toLowerCase().includes(profQ)
+            );
+          })
         : allProfs;
+      // Сортировка профилей
+      const profSort = DATA.settings.profSort || "date-desc";
+      const profName = ([id, d]) =>
+        (typeof d === "object" && d.nick ? d.nick : id).toLowerCase();
+      filteredProfs.sort((a, b) => {
+        if (profSort === "name-asc") return profName(a).localeCompare(profName(b));
+        if (profSort === "name-desc") return profName(b).localeCompare(profName(a));
+        if (profSort === "id-asc") return a[0].localeCompare(b[0]);
+        if (profSort === "id-desc") return b[0].localeCompare(a[0]);
+        const da = (typeof a[1] === "object" ? a[1].createdAt : 0) || 0;
+        const db = (typeof b[1] === "object" ? b[1].createdAt : 0) || 0;
+        return profSort === "date-asc" ? da - db : db - da;
+      });
 
       // Счётчик для ников
       const nickCountEl = modal.querySelector("#vmNickSearchCount");
@@ -2305,11 +2480,16 @@
                 : nd;
             const color = d.color || DATA.settings.nickColor;
             const hasNote = d.note && d.note.trim();
+            // Ник кликабелен, если есть профиль с таким ником (точное совпадение)
+            const linked = profsByNick(nick).length > 0;
+            const nickHtml = linked
+              ? `<a class="vm-profile-link" data-nick-link="${escapeHtml(nick)}" title="${t("choose.openProfile")}"><strong>${escapeHtml(nick)}</strong></a>`
+              : `<strong>${escapeHtml(nick)}</strong>`;
             return `
                 <div class="vm-list-item-wrap">
                     <div class="vm-list-item" data-nick-row="${escapeHtml(nick)}">
                         <span class="vm-list-item-text">
-                            <span class="vm-nick-color-dot" style="background:${escapeHtml(color)}"></span><strong>${escapeHtml(nick)}</strong><span class="vm-arrow">→</span>${escapeHtml(d.label)}${hasNote ? `<button class="vm-note-dot" data-note-nick="${escapeHtml(nick)}" title="${t("note.title")}">✎</button>` : `<button class="vm-note-dot vm-note-add" data-note-nick="${escapeHtml(nick)}" title="${t("note.add")}" style="opacity:0.35;">+</button>`}
+                            <span class="vm-nick-color-dot" style="background:${escapeHtml(color)}"></span>${nickHtml}<span class="vm-arrow">→</span>${escapeHtml(d.label)}${hasNote ? `<button class="vm-note-dot" data-note-nick="${escapeHtml(nick)}" title="${t("note.title")}">✎</button>` : `<button class="vm-note-dot vm-note-add" data-note-nick="${escapeHtml(nick)}" title="${t("note.add")}" style="opacity:0.35;">+</button>`}
                         </span>
                         <span class="vm-item-actions">
                             <button class="vm-edit-btn" data-nick="${escapeHtml(nick)}" data-label="${escapeHtml(d.label)}" data-color="${escapeHtml(color)}">✎</button>
@@ -2328,19 +2508,41 @@
 
       profList.innerHTML =
         filteredProfs
-          .map(
-            ([id, text]) => `
+          .map(([id, d]) => {
+            const msg = typeof d === "string" ? d : d.msg || "";
+            const nick = typeof d === "object" ? d.nick || "" : "";
+            const title = nick
+              ? `<a class="vm-profile-link" data-open="${escapeHtml(id)}" title="${escapeHtml(id)}">${escapeHtml(nick)}</a> <span style="opacity:0.55">(${escapeHtml(id)})</span>`
+              : `<a class="vm-profile-link" data-open="${escapeHtml(id)}">${escapeHtml(id)}</a>`;
+            return `
                 <div class="vm-list-item">
-                    <span class="vm-list-item-text"><strong>${escapeHtml(id)}</strong><span class="vm-arrow">→</span>${escapeHtml(text)}</span>
+                    <span class="vm-list-item-text">${title}<span class="vm-arrow">→</span>${escapeHtml(msg)}</span>
                     <span class="vm-item-actions">
-                        <button class="vm-edit-btn" data-prof="${escapeHtml(id)}" data-label="${escapeHtml(text)}">✎</button>
+                        <button class="vm-edit-btn" data-prof="${escapeHtml(id)}">✎</button>
                         <button class="vm-delete-btn" data-prof="${escapeHtml(id)}">✕</button>
                     </span>
                 </div>
-            `,
-          )
+            `;
+          })
           .join("") ||
         `<div style="padding:12px;text-align:center;color:#555;">${profQ ? t("list.notFound") : t("list.empty")}</div>`;
+
+      // Клик по нику/ID — открыть профиль
+      profList.querySelectorAll("[data-open]").forEach((a) => {
+        a.onclick = (e) => {
+          e.preventDefault();
+          openProfile(a.dataset.open);
+        };
+      });
+
+      // Клик по нику — открыть профиль (если связь есть)
+      nickList.querySelectorAll("[data-nick-link]").forEach((a) => {
+        a.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openProfileByNick(a.dataset.nickLink);
+        };
+      });
 
       // Nick edit handlers
       nickList.querySelectorAll(".vm-edit-btn").forEach((btn) => {
@@ -2348,7 +2550,8 @@
           const oldNick = btn.dataset.nick;
           const oldLabel = btn.dataset.label;
           const oldColor = btn.dataset.color || DATA.settings.nickColor;
-          const oldNote = (getNickData(oldNick) || {}).note || "";
+          const oldNickData = getNickData(oldNick) || {};
+          const oldNote = oldNickData.note || "";
           // Заменяем всю обёртку (wrap = list-item + note-panel)
           const wrap = btn.closest(".vm-list-item-wrap");
           const editRow = document.createElement("div");
@@ -2356,7 +2559,10 @@
           editRow.dataset.editingNick = oldNick;
           editRow.style.cssText = "flex-wrap:wrap;gap:6px;";
           editRow.innerHTML = `
-            <input class="vm-input vm-edit-nick" value="${escapeHtml(oldNick)}" placeholder="${t("ph.nick")}" style="flex:1;min-width:80px;">
+            <div class="vm-input-wrap" style="flex:1;min-width:80px;">
+                <input class="vm-input vm-edit-nick" value="${escapeHtml(oldNick)}" placeholder="${t("ph.nick")}">
+                <button type="button" class="vm-pick-btn vm-edit-pick" title="${t("pick.icon")}">⌖</button>
+            </div>
             <input class="vm-input vm-edit-label" value="${escapeHtml(oldLabel)}" placeholder="${t("ph.label")}" style="flex:1;min-width:80px;">
             <input type="color" class="vm-color-pick vm-edit-color" value="${escapeHtml(oldColor)}" title="${t("title.colorShort")}" style="width:36px;height:32px;flex-shrink:0;">
             <button class="vm-btn vm-btn-primary vm-save-nick">✓</button>
@@ -2376,6 +2582,10 @@
               label: newLabel,
               color: newColor,
               note: oldNote,
+              createdAt:
+                oldNickData && oldNickData.createdAt !== undefined
+                  ? oldNickData.createdAt
+                  : Date.now(),
             };
             saveData(DATA);
             pattern = buildPattern();
@@ -2406,7 +2616,12 @@
           const panel = nickList.querySelector(`[data-note-panel="${nick}"]`);
           const note = panel.querySelector("textarea").value.trim();
           const d = getNickData(nick) || { label: "", color: null, note: "" };
-          DATA.nicknames[nick] = { label: d.label, color: d.color, note };
+          DATA.nicknames[nick] = {
+            label: d.label,
+            color: d.color,
+            note,
+            createdAt: d.createdAt,
+          };
           saveData(DATA);
           renderLists();
           showToast(note ? t("toast.noteSaved") : t("toast.noteDeleted"));
@@ -2417,24 +2632,37 @@
       profList.querySelectorAll(".vm-edit-btn").forEach((btn) => {
         btn.onclick = () => {
           const oldId = btn.dataset.prof;
-          const oldLabel = btn.dataset.label;
+          const d = getProfData(oldId) || { msg: "", nick: "" };
           const row = document.createElement("div");
           row.className = "vm-edit-row";
           row.dataset.editingProf = oldId;
           row.innerHTML = `
                         <input class="vm-input vm-edit-id" value="${escapeHtml(oldId)}" placeholder="${t("ph.id")}">
-                        <input class="vm-input vm-edit-text" value="${escapeHtml(oldLabel)}" placeholder="${t("ph.text")}">
+                        <div class="vm-input-wrap">
+                            <input class="vm-input vm-edit-nick" value="${escapeHtml(d.nick || "")}" placeholder="${t("ph.nick")}">
+                            <button type="button" class="vm-pick-btn vm-edit-pick" title="${t("pick.icon")}">⌖</button>
+                        </div>
+                        <input class="vm-input vm-edit-text" value="${escapeHtml(d.msg || "")}" placeholder="${t("ph.text")}">
                         <button class="vm-btn vm-btn-primary vm-save-prof">✓</button>
                         <button class="vm-btn vm-btn-ghost vm-cancel-prof">✕</button>
                     `;
           btn.closest(".vm-list-item").replaceWith(row);
           row.querySelector(".vm-save-prof").onclick = () => {
             const newId = row.querySelector(".vm-edit-id").value.trim();
+            const newNick = row.querySelector(".vm-edit-nick").value.trim();
             const newText = row.querySelector(".vm-edit-text").value.trim();
             if (!newId || !newText)
               return showToast(t("toast.fillBoth"), true);
+            const prev = getProfData(oldId);
             delete DATA.profileMessages[oldId];
-            DATA.profileMessages[newId] = newText;
+            DATA.profileMessages[newId] = {
+              msg: newText,
+              nick: newNick,
+              createdAt:
+                prev && prev.createdAt !== undefined
+                  ? prev.createdAt
+                  : Date.now(),
+            };
             saveData(DATA);
             renderLists();
             showToast(t("toast.saved"));
@@ -2477,7 +2705,7 @@
         (k) => k === nick,
       );
       const oldNote = exists ? (getNickData(nick) || {}).note || "" : "";
-      DATA.nicknames[nick] = { label, color, note: oldNote };
+      DATA.nicknames[nick] = { label, color, note: oldNote, createdAt: Date.now() };
       saveData(DATA);
       pattern = buildPattern();
       modal.querySelector("#vmNewNick").value = "";
@@ -2641,7 +2869,12 @@
           added++;
         }
         const oldNote = exists ? (getNickData(nick) || {}).note || "" : "";
-        DATA.nicknames[nick] = { label, color: bulkColor, note: oldNote };
+        DATA.nicknames[nick] = {
+          label,
+          color: bulkColor,
+          note: oldNote,
+          createdAt: Date.now(),
+        };
       }
       saveData(DATA);
       pattern = buildPattern();
@@ -2659,13 +2892,16 @@
     const pickBanner = modal.querySelector("#vmPickBanner");
     const pickSingleBtn = modal.querySelector("#vmPickSingle");
     const pickBulkBtn = modal.querySelector("#vmPickBulk");
+    const pickProfBtn = modal.querySelector("#vmPickProfNick");
     const nickInputEl = modal.querySelector("#vmNewNick");
+    const profNickEl = modal.querySelector("#vmNewProfNick");
     const pickPreviewEl = document.createElement("div");
     pickPreviewEl.className = "vm-pick-preview";
     shadow.appendChild(pickPreviewEl);
 
-    let pickMode = null; // null | "single" | "bulk"
-    let pickSavedSingle = "";
+    let pickMode = null; // null | "single" | "profnick" | "bulk"
+    let pickTargetEl = null; // поле-приёмник черновика
+    let pickSavedValue = "";
     let pickBulkBase = "";
     let pickToken = "";
 
@@ -2764,12 +3000,8 @@
       pickPreviewEl.style.top = y + 18 + "px";
     }
 
-    // Черновик: одиночный — в vmNewNick, bulk — призрак-строка в textarea
+    // Черновик: одиночные режимы — в поле-приёмник, bulk — призрак-строка
     function applyDraft(token) {
-      if (pickMode === "single") {
-        nickInputEl.value = token || pickSavedSingle;
-        return;
-      }
       if (pickMode === "bulk") {
         const lines = pickBulkBase.split("\n").filter((l) => l.trim()).length;
         bulkNicksTA.value =
@@ -2779,7 +3011,9 @@
               ? pickBulkBase + "\n" + token
               : token;
         refreshBulkCounter();
+        return;
       }
+      if (pickTargetEl) pickTargetEl.value = token || pickSavedValue;
     }
 
     // Гасим всплытие hover-событий, чтобы тултипы сайта не всплывали над превью
@@ -2818,17 +3052,17 @@
       e.preventDefault();
       e.stopPropagation();
       if (!pickToken) return;
-      if (pickMode === "single") {
-        // черновик уже в поле — фиксируем без дублей
-        nickInputEl.value = pickToken;
-        stopPick(false);
+      if (pickMode === "bulk") {
+        // bulk: призрак становится строкой, режим продолжает работать
+        pickBulkBase = bulkNicksTA.value;
+        refreshBulkCounter();
+        pickToken = "";
+        setPickPreview("");
         return;
       }
-      // bulk: призрак становится строкой, режим продолжает работать
-      pickBulkBase = bulkNicksTA.value;
-      refreshBulkCounter();
-      pickToken = "";
-      setPickPreview("");
+      // одиночный режим: черновик уже в поле — фиксируем без дублей
+      if (pickTargetEl) pickTargetEl.value = pickToken;
+      stopPick(false);
     }
 
     function onPickKey(e) {
@@ -2840,28 +3074,29 @@
       }
     }
 
-    function startPick(mode) {
-      if (pickMode === mode) {
+    function startPick(mode, targetEl, btnEl) {
+      if (pickMode === mode && pickTargetEl === targetEl) {
         stopPick(true);
         return;
       }
       stopPick(true);
       pickMode = mode;
       pickToken = "";
-      pickSavedSingle = nickInputEl.value;
+      pickTargetEl = targetEl;
+      pickSavedValue = targetEl ? targetEl.value : "";
       pickBulkBase = bulkNicksTA.value;
       pickBanner.hidden = false;
       pickBanner.textContent = t(
         mode === "bulk" ? "pick.bannerBulk" : "pick.bannerSingle",
       );
-      (mode === "bulk" ? pickBulkBtn : pickSingleBtn).classList.add("active");
+      (btnEl || pickSingleBtn).classList.add("active");
       document.documentElement.style.cursor = "crosshair";
     }
 
     function stopPick(restore = true) {
       if (!pickMode) return;
       if (restore) {
-        if (pickMode === "single") nickInputEl.value = pickSavedSingle;
+        if (pickTargetEl) pickTargetEl.value = pickSavedValue;
         if (pickMode === "bulk") {
           bulkNicksTA.value = pickBulkBase;
           refreshBulkCounter();
@@ -2869,16 +3104,33 @@
       }
       pickMode = null;
       pickToken = "";
+      pickTargetEl = null;
       pickBanner.hidden = true;
       pickSingleBtn.classList.remove("active");
       pickBulkBtn.classList.remove("active");
+      pickProfBtn.classList.remove("active");
+      modal
+        .querySelectorAll(".vm-pick-btn.active")
+        .forEach((b) => b.classList.remove("active"));
       setPickPreview("");
       restoreTitles();
       document.documentElement.style.cursor = "";
     }
 
-    pickSingleBtn.onclick = () => startPick("single");
-    pickBulkBtn.onclick = () => startPick("bulk");
+    pickSingleBtn.onclick = () =>
+      startPick("single", nickInputEl, pickSingleBtn);
+    pickBulkBtn.onclick = () => startPick("bulk", null, pickBulkBtn);
+    pickProfBtn.onclick = () =>
+      startPick("profnick", profNickEl, pickProfBtn);
+    // Универсально для строк редактирования: мишень в поле ника
+    modal.addEventListener("click", (e) => {
+      const btn = e.target.closest && e.target.closest(".vm-edit-pick");
+      if (!btn) return;
+      const row = btn.closest(".vm-edit-row");
+      const input = row && row.querySelector(".vm-edit-nick");
+      if (!input) return;
+      startPick("editnick", input, btn);
+    });
 
     window.addEventListener("mousemove", onPickMove, true);
     window.addEventListener("mouseover", onPickHover, true);
@@ -2903,16 +3155,108 @@
     modal.querySelector("#vmAddProf").onclick = () => {
       const id = modal.querySelector("#vmNewProfId").value.trim();
       const text = modal.querySelector("#vmNewProfText").value.trim();
+      const nick = modal.querySelector("#vmNewProfNick").value.trim();
       if (!id || !text) return showToast(t("toast.fillBoth"), true);
-      DATA.profileMessages[id] = text;
+      const prev = getProfData(id);
+      DATA.profileMessages[id] = {
+        msg: text,
+        nick,
+        createdAt: prev && prev.createdAt !== undefined ? prev.createdAt : Date.now(),
+      };
       saveData(DATA);
       modal.querySelector("#vmNewProfId").value = "";
       modal.querySelector("#vmNewProfText").value = "";
+      modal.querySelector("#vmNewProfNick").value = "";
       renderLists();
       showToast(t("toast.profileAddedOk"));
     };
 
     // ===== Запомнить сайт: паттерн URL → ID профиля =====
+    // Открыть профиль пользователя: подставляем ID в запомненный шаблон URL
+    function openProfile(id) {
+      const tmpl = DATA.settings.profileUrlTemplate || "";
+      if (tmpl && tmpl.includes("{id}")) {
+        window.open(tmpl.split("{id}").join(encodeURIComponent(id)), "_blank");
+        return;
+      }
+      // Фолбэк: заменить текущий ID в адресе на нужный (если мы на профиле)
+      const cur = getEffectiveUserId();
+      if (cur && location.href.includes(cur)) {
+        window.open(
+          location.href.split(cur).join(encodeURIComponent(id)),
+          "_blank",
+        );
+        return;
+      }
+      showToast(t("toast.needTemplate"), true);
+    }
+
+    // Профили, у которых ник точно совпадает с данным (регистр важен)
+    function profsByNick(nick) {
+      return Object.entries(DATA.profileMessages).filter(([, d]) => {
+        const p = typeof d === "string" ? "" : d.nick || "";
+        return p === nick;
+      });
+    }
+
+    // Ник в списке → профиль: один сразу, несколько — выбор из списка
+    function openProfileByNick(nick) {
+      const matches = profsByNick(nick);
+      if (!matches.length) return;
+      if (matches.length === 1) {
+        openProfile(matches[0][0]);
+        return;
+      }
+      showProfileChooser(nick, matches);
+    }
+
+    function showProfileChooser(nick, matches) {
+      const overlay = document.createElement("div");
+      overlay.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;pointer-events:auto;";
+      const items = matches
+        .map(
+          ([id, d]) => `
+          <button class="vm-btn vm-btn-ghost vm-choose-item" data-choose="${escapeHtml(id)}" style="width:100%;text-align:left;margin-bottom:6px;">
+              <strong style="color:#a3b1ff;">${escapeHtml(id)}</strong>
+              <span style="opacity:0.7;"> — ${escapeHtml(typeof d === "string" ? d : d.msg || "")}</span>
+          </button>`,
+        )
+        .join("");
+      overlay.innerHTML = `
+        <div style="width:380px;max-width:92vw;max-height:80vh;overflow-y:auto;background:linear-gradient(160deg,#1a1a2e,#16213e);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:20px;color:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;line-height:1.5;box-shadow:0 24px 80px rgba(0,0,0,0.6);">
+          <div style="font-size:15px;font-weight:700;color:#fff;margin:0 0 4px;">${t("choose.title")}</div>
+          <div style="font-size:12px;color:#888;margin:0 0 12px;">${t("choose.forNick", { nick })}</div>
+          ${items}
+          <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+            <button class="vm-btn vm-btn-primary" data-choose="close">${t("ui.ok")}</button>
+          </div>
+        </div>`;
+      shadow.appendChild(overlay);
+      const close = () => overlay.remove();
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) close();
+      });
+      overlay.querySelectorAll("[data-choose]").forEach((b) => {
+        b.onclick = () => {
+          const v = b.dataset.choose;
+          if (v !== "close") openProfile(v);
+          close();
+        };
+      });
+    }
+
+    // Шаблон URL из примера: URL с ID, заменённым на {id}
+    function suggestTemplate(url, id) {
+      if (!url || !id) return "";
+      const idRe = new RegExp(
+        "(?<![\\w])" + id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\w])",
+      );
+      const m = idRe.exec(url);
+      if (!m) return "";
+      return url.slice(0, m.index) + "{id}" + url.slice(m.index + id.length);
+    }
+
     function suggestPattern(url, id) {
       const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const cap = /^\d+$/.test(id) ? "(\\d+)" : "([^/?#&]+)";
@@ -3028,11 +3372,16 @@
         if (list.includes(pat)) return showToast(t("toast.patternExists"), true);
         list.push(pat);
         DATA.settings.userIdPatterns = list;
+        // Шаблон URL для открытия профилей — из ID в примере
+        const rid = idIn.value.trim() || id;
+        const tmpl = suggestTemplate(urlIn.value.trim(), rid);
+        if (tmpl) DATA.settings.profileUrlTemplate = tmpl;
         saveData(DATA);
         // синхронизируем textarea в настройках
         const ta = modal.querySelector("#vmPatterns");
         if (ta) ta.value = list.join("\n");
         overlay.remove();
+        updateRememberSiteBtn();
         showToast(t("toast.patternSaved"));
       };
 
@@ -3040,6 +3389,24 @@
     }
 
     modal.querySelector("#vmRememberSite").onclick = openRememberSite;
+
+    // Кнопка «Запомнить сайт»: если паттерн уже есть — показываем, что сайт запомнен
+    function updateRememberSiteBtn() {
+      const btn = modal.querySelector("#vmRememberSite");
+      if (!btn) return;
+      const saved = (DATA.settings.userIdPatterns || []).some((p) => {
+        try {
+          return new RegExp(p).test(location.href);
+        } catch (e) {
+          return false;
+        }
+      });
+      btn.textContent = saved
+        ? t("prof.rememberSiteSaved")
+        : t("prof.rememberSite");
+      btn.classList.toggle("vm-btn-saved", saved);
+    }
+    updateRememberSiteBtn();
 
     // Settings
     const saveSettings = (silent) => {
@@ -3317,8 +3684,9 @@
   }
 
   const userId = getEffectiveUserId();
-  if (userId && DATA.profileMessages[userId]) {
-    setTimeout(() => showCenterMessage(DATA.profileMessages[userId]), 300);
+  const profOnPage = userId ? getProfData(userId) : null;
+  if (profOnPage && profOnPage.msg) {
+    setTimeout(() => showCenterMessage(profOnPage.msg), 300);
   }
 
   // Синхронизируем ники Steam (проверяем переименования) — потом запускаем подсветку
