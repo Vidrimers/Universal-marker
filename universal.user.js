@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      6.8.0
+// @version      2026.12.0
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -348,6 +348,10 @@
       "bulk.updatedPart": "⚠️ updated {n}",
       "title.color": "Label color",
       "title.colorShort": "Color",
+      "pick.icon": "Aim and pick text from the page",
+      "pick.iconBulk": "Aim and pick nicks from the page",
+      "pick.bannerSingle": "Picking a nick: LMB — confirm, Esc — exit",
+      "pick.bannerBulk": "Picking nicks: LMB — add line, Esc — exit",
       "steam.auto": "⚡ Steam page — data detected automatically",
       "steam.profilePh": "Profile label",
       "steam.addProfile": "➕ Profile",
@@ -454,6 +458,10 @@
       "bulk.updatedPart": "⚠️ обновлено {n}",
       "title.color": "Цвет метки",
       "title.colorShort": "Цвет",
+      "pick.icon": "Подобрать текст со страницы",
+      "pick.iconBulk": "Подобрать ники со страницы",
+      "pick.bannerSingle": "Выбор ника: ЛКМ — подтвердить, Esc — выход",
+      "pick.bannerBulk": "Выбор ников: ЛКМ — добавить, Esc — выход",
       "steam.auto": "⚡ Страница Steam — данные определены автоматически",
       "steam.profilePh": "Метка для профиля",
       "steam.addProfile": "➕ Профиль",
@@ -578,10 +586,12 @@
   let uiHost = null;
   let uiFabObserver = null;
   let uiResizeHandler = null;
+  let uiPickCleanup = null;
 
   function rebuildUI() {
     if (uiFabObserver) { uiFabObserver.disconnect(); uiFabObserver = null; }
     if (uiResizeHandler) { window.removeEventListener("resize", uiResizeHandler); uiResizeHandler = null; }
+    if (uiPickCleanup) { uiPickCleanup(); uiPickCleanup = null; }
     if (uiHost) { uiHost.remove(); uiHost = null; }
     const staleAnchor = document.querySelector(".vm-fab-anchor");
     if (staleAnchor) staleAnchor.remove();
@@ -709,7 +719,7 @@
                 position: sticky;
                 top: 0;
                 z-index: 2;
-                padding: 5px 28px 0px;
+                padding: 5px 0px 0px;
                 cursor: move;
                 user-select: none;
             }
@@ -721,7 +731,7 @@
                 display: flex;
                 flex-direction: row;
                 align-items: center;
-                gap: 10px;
+                gap: 3px;
                 cursor: move;
                 user-select: none;
             }
@@ -729,6 +739,14 @@
                 font-size: 12px;
                 background: rgba(102,126,234,0.2);
                 color: #a3b1ff;
+                padding: 3px 5px;
+                border-radius: 20px;
+                font-weight: 500;
+            }
+            .vm-ver {
+                font-size: 11px;
+                background: rgba(255,255,255,0.06);
+                color: #888;
                 padding: 3px 10px;
                 border-radius: 20px;
                 font-weight: 500;
@@ -1102,6 +1120,80 @@
                 flex-shrink: 0;
                 padding: 2px;
             }
+            /* ===== Nick picker (мишень) ===== */
+            .vm-input-wrap {
+                position: relative;
+                display: flex;
+                flex: 1;
+                min-width: 0;
+            }
+            .vm-input-wrap .vm-input { width: 100%; padding-right: 32px; }
+            .vm-pick-btn {
+                position: absolute;
+                right: 6px;
+                top: 50%;
+                transform: translateY(-50%);
+                background: none;
+                border: none;
+                color: #a3b1ff;
+                font-size: 15px;
+                line-height: 1;
+                cursor: pointer;
+                opacity: 0.45;
+                padding: 2px 4px;
+                transition: opacity 0.15s;
+            }
+            .vm-pick-btn:hover { opacity: 1; }
+            .vm-pick-btn.active {
+                opacity: 1;
+                color: #fff;
+                text-shadow: 0 0 8px rgba(102,126,234,0.9);
+            }
+            .vm-textarea-wrap {
+                position: relative;
+                width: 100%;
+            }
+            .vm-textarea-wrap .vm-pick-btn {
+                top: 10px;
+                transform: none;
+            }
+            .vm-list-wrap { position: relative; }
+            .vm-pick-banner {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                padding: 10px 14px;
+                background: rgba(22, 33, 62, 0.88);
+                border: 1px dashed rgba(102,126,234,0.45);
+                border-radius: 10px;
+                color: #a3b1ff;
+                font-size: 12px;
+                font-weight: 600;
+                z-index: 5;
+                pointer-events: none;
+            }
+            .vm-pick-banner[hidden] { display: none; }
+            .vm-pick-preview {
+                position: fixed;
+                z-index: 2147483646;
+                pointer-events: none;
+                max-width: 320px;
+                padding: 5px 10px;
+                background: rgba(22, 33, 62, 0.95);
+                border: 1px solid rgba(102,126,234,0.55);
+                border-radius: 8px;
+                color: #fff;
+                font-size: 12px;
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                display: none;
+                box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+            }
             /* ===== Preset labels dropdown ===== */
             .vm-presets-wrap {
                 position: relative;
@@ -1308,7 +1400,7 @@
                     <button class="vm-head-btn" id="vmReport" title="${t("head.report")}">🐛</button>
                     <button class="vm-close">&times;</button>
                 </div>
-                <h2>💀 Universal Marker <span class="vm-domain">${escapeHtml(DOMAIN)}</span></h2>
+                <h2>💀 Universal Marker <span class="vm-domain">${escapeHtml(DOMAIN)}</span><span class="vm-ver" id="vmHeaderVersion"></span></h2>
             </div>
 
             <div id="vmUpdateBanner" style="display:none;" class="vm-update-banner">
@@ -1329,9 +1421,15 @@
                     <button class="vm-search-clear" id="vmNickSearchClear">✕</button>
                 </div>
                 <div class="vm-search-count" id="vmNickSearchCount"></div>
-                <div class="vm-list" id="vmNickList"></div>
+                <div class="vm-list-wrap">
+                    <div class="vm-list" id="vmNickList"></div>
+                    <div class="vm-pick-banner" id="vmPickBanner" hidden></div>
+                </div>
                 <div class="vm-add-row-color">
-                    <input class="vm-input" id="vmNewNick" placeholder="${t("ph.nick")}">
+                    <div class="vm-input-wrap">
+                        <input class="vm-input" id="vmNewNick" placeholder="${t("ph.nick")}">
+                        <button type="button" class="vm-pick-btn" id="vmPickSingle" title="${t("pick.icon")}">⌖</button>
+                    </div>
                     <input class="vm-input" id="vmNewLabel" placeholder="${t("ph.label")}">
                     <input type="color" class="vm-color-pick" id="vmNewNickColor" title="${t("nick.colorTitle")}">
                     <button class="vm-btn vm-btn-primary" id="vmAddNick">+</button>
@@ -1348,7 +1446,10 @@
                         <input class="vm-input" id="vmBulkLabel" placeholder="${t("bulk.labelPh")}">
                         <input type="color" class="vm-color-pick" id="vmBulkColor" title="${t("title.color")}">
                     </div>
-                    <textarea class="vm-input" id="vmBulkNicks" placeholder="${t("bulk.nicksPh")}" rows="6"></textarea>
+                    <div class="vm-textarea-wrap">
+                        <textarea class="vm-input" id="vmBulkNicks" placeholder="${t("bulk.nicksPh")}" rows="6"></textarea>
+                        <button type="button" class="vm-pick-btn" id="vmPickBulk" title="${t("pick.iconBulk")}">⌖</button>
+                    </div>
                     <div class="vm-bulk-counter" id="vmBulkCounter">0 / 100</div>
                     <button class="vm-btn vm-btn-primary" id="vmBulkAdd">${t("bulk.addBtn")}</button>
                 </div>
@@ -1715,6 +1816,7 @@
       checkForUpdates();
     }
     function closeModal() {
+      if (typeof stopPick === "function") stopPick(true);
       overlay.classList.remove("open");
       modal.classList.remove("open");
       DATA.settings.uiOpen = false;
@@ -1804,7 +1906,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "6.8.0"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.0"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -1843,9 +1945,11 @@
       }
     }
 
-    // Вставляем текущую версию в настройки
+    // Вставляем текущую версию в настройки и шапку
     const verEl = modal.querySelector("#vmCurrentVersion");
     if (verEl) verEl.textContent = CURRENT_VERSION;
+    const headVerEl = modal.querySelector("#vmHeaderVersion");
+    if (headVerEl) headVerEl.textContent = "v" + CURRENT_VERSION;
 
     // Кнопка принудительной проверки
     modal.querySelector("#vmCheckUpdate").onclick = () => {
@@ -2282,7 +2386,9 @@
     modal.querySelector("#vmBulkAdd").onclick = () => {
       const label = modal.querySelector("#vmBulkLabel").value.trim();
       if (!label) return showToast(t("toast.needBulkLabel"), true);
-      const lines = bulkNicksTA.value
+      // пока активна мишень, в поле лежит призрак-строка — её не берём
+      const raw = (pickMode === "bulk" ? pickBulkBase : bulkNicksTA.value) || "";
+      const lines = raw
         .split("\n")
         .map((l) => l.trim())
         .filter(Boolean);
@@ -2314,6 +2420,250 @@
       if (added) parts.push(t("bulk.addedPart", { n: added }));
       if (updated) parts.push(t("bulk.updatedPart", { n: updated }));
       showToast(`✓ ${parts.join(", ")}`);
+    };
+
+    // ========== PICKER (МИШЕНЬ) ==========
+    const pickBanner = modal.querySelector("#vmPickBanner");
+    const pickSingleBtn = modal.querySelector("#vmPickSingle");
+    const pickBulkBtn = modal.querySelector("#vmPickBulk");
+    const nickInputEl = modal.querySelector("#vmNewNick");
+    const pickPreviewEl = document.createElement("div");
+    pickPreviewEl.className = "vm-pick-preview";
+    shadow.appendChild(pickPreviewEl);
+
+    let pickMode = null; // null | "single" | "bulk"
+    let pickSavedSingle = "";
+    let pickBulkBase = "";
+    let pickToken = "";
+
+    // Тултипы сайта мешают превью — на время мишени гасим title и hover-события
+    const pickTitles = new Map();
+
+    function suppressTitle(el) {
+      if (!el || el.nodeType !== Node.ELEMENT_NODE) return;
+      if (el.hasAttribute("title")) {
+        if (!pickTitles.has(el)) pickTitles.set(el, el.getAttribute("title"));
+        el.setAttribute("title", "");
+      }
+    }
+
+    function restoreTitles() {
+      for (const [el, val] of pickTitles) {
+        try {
+          el.setAttribute("title", val);
+        } catch (e) {}
+      }
+      pickTitles.clear();
+    }
+
+    // События из Shadow DOM для window-слушателей приходят с target === uiHost
+    const isOwnUi = (e) => !!uiHost && e.target === uiHost;
+
+    function tokenFromPoint(x, y) {
+      let node = null;
+      let offset = 0;
+      if (document.caretPositionFromPoint) {
+        const pos = document.caretPositionFromPoint(x, y);
+        if (pos) {
+          node = pos.offsetNode;
+          offset = pos.offset;
+        }
+      } else if (document.caretRangeFromPoint) {
+        const r = document.caretRangeFromPoint(x, y);
+        if (r) {
+          node = r.startContainer;
+          offset = r.startOffset;
+        }
+      }
+      if (!node) return "";
+      const el =
+        node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+      if (!el || el === document.documentElement || el === document.body)
+        return "";
+      // Имя в одном теге: короткий текст (1–2 слова) берём целиком и как есть.
+      // Слово = любые непробельные символы: ники бывают разные
+      // (T.Hanks, xX-Name-xXx, [DR]Name, !Admin...). Запятая/двоеточие внутри
+      // или точка в конце слова выдают фразу — такое именем не считаем.
+      const full = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (full && full.length <= 40) {
+        const words = full.split(" ");
+        const nameLike = words.every(
+          (w) =>
+            w &&
+            /[\p{L}\p{N}]/u.test(w) &&
+            !/[,;:]/u.test(w) &&
+            !/\.$/u.test(w),
+        );
+        if (nameLike && words.length <= 2) return full;
+      }
+      // Иначе — одно слово под курсором (фразы в тексте — позже).
+      // Слово проходит по точкам/дефисам/скобкам (T.Hanks, [DR]Name),
+      // а висячую пунктуацию по краям срезаем: «world.» → world,
+      // «"T.Hanks"» → T.Hanks, «(Name)» → Name, но «!Admin» цел.
+      const text = node.textContent || "";
+      const isWord = (ch) => !/\s/u.test(ch);
+      let s = offset;
+      let e = offset;
+      while (s > 0 && isWord(text[s - 1])) s--;
+      while (e < text.length && isWord(text[e])) e++;
+      return text
+        .slice(s, e)
+        .replace(/^["'(«»\u201C\u201D\u2018\u2019]+/u, "")
+        .replace(/[.,!?;:")'«»\u201C\u201D\u2018\u2019]+$/u, "");
+    }
+
+    function refreshBulkCounter() {
+      const cnt = bulkNicksTA.value.split("\n").filter((l) => l.trim()).length;
+      bulkCounter.textContent = `${cnt} / ${MAX_BULK}`;
+      bulkCounter.className =
+        "vm-bulk-counter" +
+        (cnt > MAX_BULK ? " limit" : cnt > 80 ? " warn" : "");
+    }
+
+    function setPickPreview(token, x, y) {
+      if (!token) {
+        pickPreviewEl.style.display = "none";
+        return;
+      }
+      pickPreviewEl.textContent = token;
+      pickPreviewEl.style.display = "block";
+      pickPreviewEl.style.left = x + 14 + "px";
+      pickPreviewEl.style.top = y + 18 + "px";
+    }
+
+    // Черновик: одиночный — в vmNewNick, bulk — призрак-строка в textarea
+    function applyDraft(token) {
+      if (pickMode === "single") {
+        nickInputEl.value = token || pickSavedSingle;
+        return;
+      }
+      if (pickMode === "bulk") {
+        const lines = pickBulkBase.split("\n").filter((l) => l.trim()).length;
+        bulkNicksTA.value =
+          !token || lines >= MAX_BULK
+            ? pickBulkBase
+            : pickBulkBase
+              ? pickBulkBase + "\n" + token
+              : token;
+        refreshBulkCounter();
+      }
+    }
+
+    // Гасим всплытие hover-событий, чтобы тултипы сайта не всплывали над превью
+    function onPickHover(e) {
+      if (!pickMode || isOwnUi(e)) return;
+      e.stopPropagation();
+      let el = e.target;
+      while (el && el !== document.documentElement) {
+        suppressTitle(el);
+        el = el.parentElement;
+      }
+    }
+
+    function onPickMove(e) {
+      if (!pickMode) return;
+      if (isOwnUi(e)) {
+        // над панелью прячем только всплывашку, черновик не трогаем
+        setPickPreview("");
+        return;
+      }
+      const token = tokenFromPoint(e.clientX, e.clientY);
+      pickToken = token;
+      setPickPreview(token, e.clientX, e.clientY);
+      applyDraft(token);
+    }
+
+    // Гасим переходы по ссылкам и среднюю кнопку, пока мишень активна
+    function onPickBlock(e) {
+      if (!pickMode || isOwnUi(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    function onPickClick(e) {
+      if (!pickMode || isOwnUi(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!pickToken) return;
+      if (pickMode === "single") {
+        // черновик уже в поле — фиксируем без дублей
+        nickInputEl.value = pickToken;
+        stopPick(false);
+        return;
+      }
+      // bulk: призрак становится строкой, режим продолжает работать
+      pickBulkBase = bulkNicksTA.value;
+      refreshBulkCounter();
+      pickToken = "";
+      setPickPreview("");
+    }
+
+    function onPickKey(e) {
+      if (!pickMode) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        stopPick(true);
+      }
+    }
+
+    function startPick(mode) {
+      if (pickMode === mode) {
+        stopPick(true);
+        return;
+      }
+      stopPick(true);
+      pickMode = mode;
+      pickToken = "";
+      pickSavedSingle = nickInputEl.value;
+      pickBulkBase = bulkNicksTA.value;
+      pickBanner.hidden = false;
+      pickBanner.textContent = t(
+        mode === "bulk" ? "pick.bannerBulk" : "pick.bannerSingle",
+      );
+      (mode === "bulk" ? pickBulkBtn : pickSingleBtn).classList.add("active");
+      document.documentElement.style.cursor = "crosshair";
+    }
+
+    function stopPick(restore = true) {
+      if (!pickMode) return;
+      if (restore) {
+        if (pickMode === "single") nickInputEl.value = pickSavedSingle;
+        if (pickMode === "bulk") {
+          bulkNicksTA.value = pickBulkBase;
+          refreshBulkCounter();
+        }
+      }
+      pickMode = null;
+      pickToken = "";
+      pickBanner.hidden = true;
+      pickSingleBtn.classList.remove("active");
+      pickBulkBtn.classList.remove("active");
+      setPickPreview("");
+      restoreTitles();
+      document.documentElement.style.cursor = "";
+    }
+
+    pickSingleBtn.onclick = () => startPick("single");
+    pickBulkBtn.onclick = () => startPick("bulk");
+
+    window.addEventListener("mousemove", onPickMove, true);
+    window.addEventListener("mouseover", onPickHover, true);
+    window.addEventListener("mouseenter", onPickHover, true);
+    window.addEventListener("mousedown", onPickBlock, true);
+    window.addEventListener("click", onPickClick, true);
+    window.addEventListener("auxclick", onPickBlock, true);
+    window.addEventListener("keydown", onPickKey, true);
+    uiPickCleanup = () => {
+      window.removeEventListener("mousemove", onPickMove, true);
+      window.removeEventListener("mouseover", onPickHover, true);
+      window.removeEventListener("mouseenter", onPickHover, true);
+      window.removeEventListener("mousedown", onPickBlock, true);
+      window.removeEventListener("click", onPickClick, true);
+      window.removeEventListener("auxclick", onPickBlock, true);
+      window.removeEventListener("keydown", onPickKey, true);
+      restoreTitles();
+      document.documentElement.style.cursor = "";
     };
 
     // Add profile

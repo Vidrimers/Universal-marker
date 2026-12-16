@@ -125,9 +125,11 @@ const replacement =
   "    const CURRENT_VERSION =\n" +
   "      (typeof GM_info !== \"undefined\" && GM_info.script && GM_info.script.version) ||\n" +
   `      "${version}";\n\n` +
-  "    // Вставляем текущую версию в настройки\n" +
+  "    // Вставляем текущую версию в настройки и шапку\n" +
   "    const verEl = modal.querySelector(\"#vmCurrentVersion\");\n" +
-  "    if (verEl) verEl.textContent = CURRENT_VERSION;\n\n";
+  "    if (verEl) verEl.textContent = CURRENT_VERSION;\n" +
+  "    const headVerEl = modal.querySelector(\"#vmHeaderVersion\");\n" +
+  "    if (headVerEl) headVerEl.textContent = \"v\" + CURRENT_VERSION;\n\n";
 text = text.slice(0, s) + replacement + text.slice(e);
 log.push(`блок апдейтера (${e - s} символов → константа CURRENT_VERSION)`);
 
