@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.5
+// @version      2026.12.6
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -1533,13 +1533,16 @@
                 justify-content: space-between;
                 gap: 10px;
                 padding: 10px 14px;
-                margin-bottom: 16px;
+                margin-bottom: 10px;
                 background: rgba(46,204,113,0.1);
                 border: 1px solid rgba(46,204,113,0.35);
                 border-radius: 10px;
                 font-size: 12px;
                 color: #2ecc71;
                 animation: vm-update-glow 2s ease-in-out infinite;
+                /* поверх vm-head-actions внутри шапки */
+                position: relative;
+                z-index: 5;
             }
             @keyframes vm-update-glow {
                 0%, 100% { border-color: rgba(46,204,113,0.35); }
@@ -1711,22 +1714,17 @@
     const modal = document.createElement("div");
     modal.className = "vm-modal";
     modal.innerHTML = `
-    <div id="vmUpdateBanner" class="vm-update-banner" style="display:none;">
-    <span id="vmUpdateText"></span>
-    <button id="vmUpdateBtn" class="vm-update-btn">${t("upd.update")}</button>
-  </div>
             <div class="vm-header">
+                <div id="vmUpdateBanner" class="vm-update-banner" style="display:none;">
+                    <span id="vmUpdateText"></span>
+                    <button id="vmUpdateBtn" class="vm-update-btn">${t("upd.update")}</button>
+                </div>
                 <div class="vm-head-actions">
                     <button class="vm-head-btn" id="vmRefresh" title="${t("head.refresh")}">🔄</button>
                     <button class="vm-head-btn" id="vmReport" title="${t("head.report")}">🐛</button>
                     <button class="vm-close">&times;</button>
                 </div>
                 <h2>💀 Universal Marker <span class="vm-domain">${escapeHtml(DOMAIN)}</span><span class="vm-ver" id="vmHeaderVersion"></span></h2>
-            </div>
-
-            <div id="vmUpdateBanner" style="display:none;" class="vm-update-banner">
-                <span id="vmUpdateText"></span>
-                <button class="vm-update-btn" id="vmUpdateBtn">${t("upd.install")}</button>
             </div>
 
             <div class="vm-tabs">
@@ -2289,7 +2287,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.5"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.6"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =

@@ -60,31 +60,18 @@ replace(
   "@description → EN",
 );
 
-// 3) плашки обновления в HTML (их в шаблоне две — с дублирующимися id)
+// 3) плашка обновления в HTML (одна, внутри vm-header)
 cut(
   new RegExp(
     linesRe([
-      '    <div id="vmUpdateBanner" class="vm-update-banner" style="display:none;">',
-      '    <span id="vmUpdateText"></span>',
-      '    <button id="vmUpdateBtn" class="vm-update-btn">${t("upd.update")}</button>',
-      "  </div>",
+      '                <div id="vmUpdateBanner" class="vm-update-banner" style="display:none;">',
+      '                    <span id="vmUpdateText"></span>',
+      '                    <button id="vmUpdateBtn" class="vm-update-btn">${t("upd.update")}</button>',
+      "                </div>",
     ]) + "\r?\n",
     "",
   ),
-  "плашка обновления (верхняя)",
-);
-cut(
-  new RegExp(
-    linesRe([
-      '            <div id="vmUpdateBanner" style="display:none;" class="vm-update-banner">',
-      '                <span id="vmUpdateText"></span>',
-      '                <button class="vm-update-btn" id="vmUpdateBtn">${t("upd.install")}</button>',
-      "            </div>",
-      "",
-    ]) + "\r?\n",
-    "",
-  ),
-  "плашка обновления (нижняя)",
+  "плашка обновления",
 );
 
 // 4) вызов checkForUpdates() в openModal
