@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.0
+// @version      2026.12.1
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -352,6 +352,21 @@
       "pick.iconBulk": "Aim and pick nicks from the page",
       "pick.bannerSingle": "Picking a nick: LMB — confirm, Esc — exit",
       "pick.bannerBulk": "Picking nicks: LMB — add line, Esc — exit",
+      "prof.rememberSite": "🌐 Remember site",
+      "prof.rememberTitle": "Site pattern (profile ID)",
+      "prof.rememberUrl": "Test URL",
+      "prof.rememberIdPh": "ID on this page (for generation)",
+      "prof.rememberGen": "⚙ Generate",
+      "prof.rememberPattern": "Pattern — regex, capture group = ID",
+      "prof.rememberOk": "✓ ID: {id}",
+      "prof.rememberNone": "ID not found in this URL",
+      "prof.rememberErr": "⚠ Invalid regex",
+      "prof.rememberHelp": "Checked against the page URL; the capture group is the user ID. Examples: /member/(\\d+), [?&]u=(\\d+)",
+      "prof.rememberSave": "Save",
+      "toast.patternSaved": "✓ Pattern saved",
+      "toast.patternExists": "Such pattern already exists",
+      "toast.patternInvalid": "⚠ Invalid regex",
+      "toast.patternNoId": "ID not found in URL",
       "steam.auto": "⚡ Steam page — data detected automatically",
       "steam.profilePh": "Profile label",
       "steam.addProfile": "➕ Profile",
@@ -462,6 +477,21 @@
       "pick.iconBulk": "Подобрать ники со страницы",
       "pick.bannerSingle": "Выбор ника: ЛКМ — подтвердить, Esc — выход",
       "pick.bannerBulk": "Выбор ников: ЛКМ — добавить, Esc — выход",
+      "prof.rememberSite": "🌐 Запомнить сайт",
+      "prof.rememberTitle": "Паттерн сайта (ID профиля)",
+      "prof.rememberUrl": "URL для проверки",
+      "prof.rememberIdPh": "ID на этой странице (для генерации)",
+      "prof.rememberGen": "⚙ Сгенерировать",
+      "prof.rememberPattern": "Паттерн — regex, группа захвата = ID",
+      "prof.rememberOk": "✓ ID: {id}",
+      "prof.rememberNone": "ID в этом URL не найден",
+      "prof.rememberErr": "⚠ Неверный regex",
+      "prof.rememberHelp": "Проверяется по URL страницы; группа захвата — это ID пользователя. Примеры: /member/(\\d+), [?&]u=(\\d+)",
+      "prof.rememberSave": "Сохранить",
+      "toast.patternSaved": "✓ Паттерн сохранён",
+      "toast.patternExists": "Такой паттерн уже есть",
+      "toast.patternInvalid": "⚠ Неверный regex",
+      "toast.patternNoId": "ID не найден в URL",
       "steam.auto": "⚡ Страница Steam — данные определены автоматически",
       "steam.profilePh": "Метка для профиля",
       "steam.addProfile": "➕ Профиль",
@@ -1467,6 +1497,7 @@
                     <input class="vm-input" id="vmNewProfText" placeholder="${t("ph.msgText")}">
                     <button class="vm-btn vm-btn-primary" id="vmAddProf">+</button>
                 </div>
+                <button class="vm-btn vm-btn-ghost" id="vmRememberSite" style="margin-top:6px;width:100%;">${t("prof.rememberSite")}</button>
                 <div class="vm-presets-wrap" style="margin-top:6px;">
                     <button class="vm-presets-btn" id="vmProfPresetsBtn">${t("presets.btn")}</button>
                     <div class="vm-presets-list" id="vmProfPresetsList"></div>
@@ -1906,7 +1937,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.0"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.1"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -2184,17 +2215,16 @@
         btn.onclick = () => {
           const oldId = btn.dataset.prof;
           const oldLabel = btn.dataset.label;
-          btn.closest(".vm-list-item").outerHTML = `
-                        <div class="vm-edit-row" data-editing-prof="${escapeHtml(oldId)}">
-                            <input class="vm-input vm-edit-id" value="${escapeHtml(oldId)}" placeholder="${t("ph.id")}"
-                            <input class="vm-input vm-edit-text" value="${escapeHtml(oldLabel)}" placeholder="${t("ph.text")}"
-                            <button class="vm-btn vm-btn-primary vm-save-prof">✓</button>
-                            <button class="vm-btn vm-btn-ghost vm-cancel-prof">✕</button>
-                        </div>
+          const row = document.createElement("div");
+          row.className = "vm-edit-row";
+          row.dataset.editingProf = oldId;
+          row.innerHTML = `
+                        <input class="vm-input vm-edit-id" value="${escapeHtml(oldId)}" placeholder="${t("ph.id")}">
+                        <input class="vm-input vm-edit-text" value="${escapeHtml(oldLabel)}" placeholder="${t("ph.text")}">
+                        <button class="vm-btn vm-btn-primary vm-save-prof">✓</button>
+                        <button class="vm-btn vm-btn-ghost vm-cancel-prof">✕</button>
                     `;
-          const row = profList.querySelector(
-            `[data-editing-prof="${escapeHtml(oldId)}"]`,
-          );
+          btn.closest(".vm-list-item").replaceWith(row);
           row.querySelector(".vm-save-prof").onclick = () => {
             const newId = row.querySelector(".vm-edit-id").value.trim();
             const newText = row.querySelector(".vm-edit-text").value.trim();
@@ -2678,6 +2708,135 @@
       renderLists();
       showToast(t("toast.profileAddedOk"));
     };
+
+    // ===== Запомнить сайт: паттерн URL → ID профиля =====
+    function suggestPattern(url, id) {
+      const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const cap = /^\d+$/.test(id) ? "(\\d+)" : "([^/?#&]+)";
+      let u;
+      try {
+        u = new URL(url);
+      } catch (e) {
+        return "";
+      }
+      // Шаблон привязан к хосту, чтобы не сработать на чужих сайтах
+      const scoped = u.origin + u.pathname + u.search;
+      const idRe = new RegExp("(?<![\\w])" + esc(id) + "(?![\\w])");
+      // Заменяем ID в СЫРОЙ строке, экранируя только куски вокруг него
+      for (const src of [scoped, url]) {
+        const m = idRe.exec(src);
+        if (m) {
+          return (
+            "^" +
+            esc(src.slice(0, m.index)) +
+            cap +
+            esc(src.slice(m.index + id.length))
+          );
+        }
+      }
+      return "";
+    }
+
+    // null — не найден, undefined — regex неверен, строка — ID
+    function extractByPattern(pattern, url) {
+      try {
+        const m = url.match(new RegExp(pattern));
+        if (!m || m.length < 2) return null;
+        for (let i = m.length - 1; i >= 1; i--) {
+          if (m[i]) return m[i];
+        }
+        return null;
+      } catch (e) {
+        return undefined;
+      }
+    }
+
+    function openRememberSite() {
+      const overlay = document.createElement("div");
+      overlay.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;pointer-events:auto;";
+      overlay.innerHTML = `
+        <div style="width:400px;max-width:92vw;background:linear-gradient(160deg,#1a1a2e,#16213e);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:20px;color:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;line-height:1.5;box-shadow:0 24px 80px rgba(0,0,0,0.6);">
+          <div style="font-size:15px;font-weight:700;color:#fff;margin:0 0 12px;">${t("prof.rememberTitle")}</div>
+
+          <div style="font-size:11px;color:#888;margin:0 0 4px;">${t("prof.rememberUrl")}</div>
+          <input class="vm-input" id="vmRsUrl" style="margin-bottom:10px;">
+
+          <div style="display:flex;gap:6px;margin-bottom:10px;">
+            <input class="vm-input" id="vmRsId" placeholder="${t("prof.rememberIdPh")}" style="flex:1;">
+            <button class="vm-btn vm-btn-ghost" id="vmRsGen" style="flex-shrink:0;">${t("prof.rememberGen")}</button>
+          </div>
+
+          <div style="font-size:11px;color:#888;margin:0 0 4px;">${t("prof.rememberPattern")}</div>
+          <input class="vm-input" id="vmRsPattern" style="font-family:monospace;margin-bottom:8px;">
+
+          <div id="vmRsPreview" style="min-height:20px;font-size:12px;margin:0 0 10px;"></div>
+
+          <div style="font-size:11px;color:#777;margin:0 0 14px;">${t("prof.rememberHelp")}</div>
+
+          <div style="display:flex;gap:8px;">
+            <button class="vm-btn vm-btn-ghost" id="vmRsCancel" style="flex:1;">✕</button>
+            <button class="vm-btn vm-btn-primary" id="vmRsSave" style="flex:1;">${t("prof.rememberSave")}</button>
+          </div>
+        </div>
+      `;
+      shadow.appendChild(overlay);
+
+      const urlIn = overlay.querySelector("#vmRsUrl");
+      const idIn = overlay.querySelector("#vmRsId");
+      const patIn = overlay.querySelector("#vmRsPattern");
+      const preview = overlay.querySelector("#vmRsPreview");
+      urlIn.value = location.href;
+
+      const refreshPreview = () => {
+        const id = extractByPattern(patIn.value.trim(), urlIn.value.trim());
+        if (id === undefined) {
+          preview.style.color = "#e0a13d";
+          preview.textContent = t("prof.rememberErr");
+        } else if (id === null) {
+          preview.style.color = "#e05c5c";
+          preview.textContent = t("prof.rememberNone");
+        } else {
+          preview.style.color = "#7dcea0";
+          preview.textContent = t("prof.rememberOk", { id });
+        }
+      };
+
+      overlay.querySelector("#vmRsGen").onclick = () => {
+        const pat = suggestPattern(urlIn.value.trim(), idIn.value.trim());
+        if (!pat) return showToast(t("toast.patternNoId"), true);
+        patIn.value = pat;
+        refreshPreview();
+      };
+      patIn.oninput = refreshPreview;
+      urlIn.oninput = refreshPreview;
+
+      overlay.querySelector("#vmRsCancel").onclick = () => overlay.remove();
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) overlay.remove();
+      });
+
+      overlay.querySelector("#vmRsSave").onclick = () => {
+        const pat = patIn.value.trim();
+        if (!pat) return showToast(t("toast.fillBoth"), true);
+        const id = extractByPattern(pat, urlIn.value.trim());
+        if (id === undefined) return showToast(t("toast.patternInvalid"), true);
+        const list = DATA.settings.userIdPatterns || [];
+        if (list.includes(pat)) return showToast(t("toast.patternExists"), true);
+        list.push(pat);
+        DATA.settings.userIdPatterns = list;
+        saveData(DATA);
+        // синхронизируем textarea в настройках
+        const ta = modal.querySelector("#vmPatterns");
+        if (ta) ta.value = list.join("\n");
+        overlay.remove();
+        showToast(t("toast.patternSaved"));
+      };
+
+      refreshPreview();
+    }
+
+    modal.querySelector("#vmRememberSite").onclick = openRememberSite;
 
     // Settings
     const saveSettings = () => {
