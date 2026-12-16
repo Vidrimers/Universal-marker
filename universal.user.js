@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.1
+// @version      2026.12.2
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -46,6 +46,9 @@
         centerBorder: "#ff4444",
         showForever: true,
         autoHideSeconds: 5,
+        dvdMode: false,
+        dvdSpeed: 120,
+        fabOpacity: 100,
         userIdPatterns: ["[?&]u=(\\d+)", "/profile/(\\d+)", "/member/(\\d+)"],
         winPos: null,
         fabPos: null,
@@ -60,6 +63,13 @@
       if (typeof v === "string") {
         parsed.nicknames[k] = { label: v, color: null, note: "" };
       }
+    }
+    // Дозаполняем недостающие настройки дефолтами (для старых сохранений)
+    if (!parsed.nicknames) parsed.nicknames = {};
+    if (!parsed.profileMessages) parsed.profileMessages = {};
+    if (!parsed.settings) parsed.settings = {};
+    for (const [k, v] of Object.entries(def.settings)) {
+      if (parsed.settings[k] === undefined) parsed.settings[k] = v;
     }
     return parsed;
   }
@@ -101,17 +111,20 @@
 
   // ========== ЦЕНТРИРОВАННАЯ НАДПИСЬ ==========
 
+  // Активное сообщение профиля — чтобы правки в настройках применялись сразу
+  let centerMsg = null;
+
   function showCenterMessage(text) {
+    if (centerMsg) centerMsg.overlay.remove();
     const s = DATA.settings;
     const overlay = document.createElement("div");
-    overlay.style.cssText = `
-            position: fixed; inset: 0; z-index: 2147483647;
-            pointer-events: none; display: flex;
-            align-items: center; justify-content: center;
-        `;
+    overlay.style.cssText =
+      "position: fixed; inset: 0; z-index: 2147483647; pointer-events: none;";
     const msg = document.createElement("div");
     msg.textContent = text;
     msg.style.cssText = `
+            position: fixed; left: 50%; top: 50%;
+            transform: translate(-50%, -50%);
             font-weight: 800;
             text-align: center;
             text-transform: uppercase;
@@ -126,9 +139,115 @@
         `;
     overlay.appendChild(msg);
     document.body.appendChild(overlay);
+    centerMsg = { overlay, msg, hideTimer: 0, dvd: null };
+    // DVD: сообщение летает по окну и отскакивает от краёв (только при «показывать всегда»)
+    if (s.showForever && s.dvdMode) startDvdMotion(centerMsg, Number(s.dvdSpeed) || 120);
     if (!s.showForever) {
-      setTimeout(() => overlay.remove(), s.autoHideSeconds * 1000);
+      centerMsg.hideTimer = setTimeout(
+        () => centerMsg && centerMsg.overlay.remove(),
+        (Number(s.autoHideSeconds) || 5) * 1000,
+      );
     }
+  }
+
+  // Живое применение настроек к уже показанному сообщению (без перезагрузки)
+  function applyCenterMsgLive() {
+    if (!centerMsg) return;
+    const s = DATA.settings;
+    const st = centerMsg;
+    const m = st.msg;
+    m.style.color = s.centerColor;
+    m.style.fontSize = s.centerSize;
+    m.style.background = s.centerBg;
+    m.style.border = "3px solid " + s.centerBorder;
+
+    // Таймер показа
+    if (st.hideTimer) {
+      clearTimeout(st.hideTimer);
+      st.hideTimer = 0;
+    }
+    if (!s.showForever) {
+      st.hideTimer = setTimeout(
+        () => {
+          if (centerMsg === st) {
+            st.overlay.remove();
+            centerMsg = null;
+          }
+        },
+        (Number(s.autoHideSeconds) || 5) * 1000,
+      );
+    }
+
+    // DVD: включить / выключить / сменить скорость на лету
+    const wantDvd = !!(s.showForever && s.dvdMode);
+    if (wantDvd && !st.dvd) {
+      startDvdMotion(st, Number(s.dvdSpeed) || 120);
+    } else if (!wantDvd && st.dvd) {
+      stopDvdMotion(st);
+    } else if (wantDvd && st.dvd) {
+      st.dvd.speed = Number(s.dvdSpeed) || 120;
+    }
+  }
+
+  function startDvdMotion(st, speed) {
+    const msg = st.msg;
+    const w = msg.offsetWidth;
+    const h = msg.offsetHeight;
+    let x = (window.innerWidth - w) / 2;
+    let y = (window.innerHeight - h) / 2;
+    msg.style.transform = "none";
+    msg.style.left = x + "px";
+    msg.style.top = y + "px";
+    // Стартовый угол 15–75°, направление в случайную сторону
+    const angle = ((15 + Math.random() * 60) * Math.PI) / 180;
+    let vx = speed * Math.cos(angle) * (Math.random() < 0.5 ? -1 : 1);
+    let vy = speed * Math.sin(angle) * (Math.random() < 0.5 ? -1 : 1);
+    let last = performance.now();
+    const dvd = {
+      speed,
+      raf: 0,
+      frame: (now) => {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        // Нормализуем скорость: при смене ползунка меняем длину вектора
+        const cur = Math.hypot(vx, vy) || 1;
+        vx = (vx / cur) * dvd.speed;
+        vy = (vy / cur) * dvd.speed;
+        x += vx * dt;
+        y += vy * dt;
+        const maxX = window.innerWidth - w;
+        const maxY = window.innerHeight - h;
+        if (x <= 0) {
+          x = 0;
+          vx = Math.abs(vx);
+        } else if (x >= maxX) {
+          x = maxX;
+          vx = -Math.abs(vx);
+        }
+        if (y <= 0) {
+          y = 0;
+          vy = Math.abs(vy);
+        } else if (y >= maxY) {
+          y = maxY;
+          vy = -Math.abs(vy);
+        }
+        msg.style.left = x + "px";
+        msg.style.top = y + "px";
+        dvd.raf = requestAnimationFrame(dvd.frame);
+      },
+    };
+    st.dvd = dvd;
+    dvd.raf = requestAnimationFrame(dvd.frame);
+  }
+
+  function stopDvdMotion(st) {
+    if (!st.dvd) return;
+    cancelAnimationFrame(st.dvd.raf);
+    st.dvd = null;
+    // Возвращаем по центру
+    st.msg.style.transform = "translate(-50%, -50%)";
+    st.msg.style.left = "50%";
+    st.msg.style.top = "50%";
   }
 
   // ========== ПОДСВЕТКА НИКОВ ==========
@@ -378,7 +497,11 @@
       "set.centerColor": "Message color (center)",
       "set.border": "Border color",
       "set.fontSize": "Font size (center)",
-      "set.showForever": "Show always",
+      "set.showForever": "Profile message: show always",
+      "set.autoHide": "Hide message after (seconds)",
+      "set.dvdMode": "Animation: flying message (DVD)",
+      "set.dvdSpeed": "Flight speed",
+      "set.fabOpacity": "FAB opacity",
       "set.patterns": "URL patterns for ID (one per line)",
       "set.version": "Script version:",
       "set.publicNote": "GitHub updates are not available in this build — the script updates automatically via your userscript manager",
@@ -503,7 +626,11 @@
       "set.centerColor": "Цвет надписи (центр)",
       "set.border": "Цвет рамки",
       "set.fontSize": "Размер шрифта (центр)",
-      "set.showForever": "Показывать всегда",
+      "set.showForever": "Сообщение профиля: показывать всегда",
+      "set.autoHide": "Скрывать сообщение через (сек)",
+      "set.dvdMode": "Анимация: летающее сообщение (DVD)",
+      "set.dvdSpeed": "Скорость полёта",
+      "set.fabOpacity": "Прозрачность кнопки FAB",
       "set.patterns": "Паттерны URL для ID (по одному на строку)",
       "set.version": "Версия скрипта:",
       "set.publicNote": "Обновления с GitHub в этой сборке недоступны — скрипт обновляется автоматически через менеджер пользовательских скриптов",
@@ -689,6 +816,7 @@
                 font-size: 14px;
                 cursor: pointer;
                 z-index: 2147483646;
+                overscroll-behavior: contain;
                 box-shadow: 0 4px 24px rgba(255,65,108,0.4);
                 transition: transform 0.25s cubic-bezier(.4,2,.6,1), box-shadow 0.3s;
                 display: flex;
@@ -723,7 +851,10 @@
                 pointer-events: auto;
                 width: 460px;
                 max-height: 75vh;
-                overflow-y: auto;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                overscroll-behavior: contain;
                 background: linear-gradient(160deg, #1a1a2e, #16213e);
                 border: 1px solid rgba(255,255,255,0.08);
                 border-radius: 20px;
@@ -739,16 +870,14 @@
                 display: none;
             }
             .vm-modal.open {
-                display: block;
+                display: flex;
                 opacity: 1;
                 transform: scale(1);
             }
 
             /* ===== Header (шапка-тайтлбар: drag + липкая) ===== */
             .vm-header {
-                position: sticky;
-                top: 0;
-                z-index: 2;
+                flex-shrink: 0;
                 padding: 5px 0px 0px;
                 cursor: move;
                 user-select: none;
@@ -791,6 +920,7 @@
                 background: rgba(0,0,0,0.3);
                 border-radius: 10px;
                 padding: 4px;
+                flex-shrink: 0;
             }
             .vm-tab {
                 flex: 1;
@@ -815,6 +945,37 @@
             .vm-tab-content.active {
                 display: flex;
                 flex-direction: column;
+            }
+
+            /* ===== Тело модалки — единственный скролл ===== */
+            .vm-modal-body {
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                /* Отступы гарантируют зазор при любом типе скроллбара
+                   (scrollbar-gutter игнорируется для оверлейных полос) */
+                padding: 0 8px;
+                scrollbar-gutter: stable both-edges;
+                scrollbar-width: thin;
+                scrollbar-color: rgba(102,126,234,0.35) transparent;
+            }
+            .vm-modal-body::-webkit-scrollbar { width: 6px; }
+            .vm-modal-body::-webkit-scrollbar-track { background: transparent; }
+            .vm-modal-body::-webkit-scrollbar-thumb {
+                background: rgba(102,126,234,0.35);
+                border-radius: 3px;
+            }
+            .vm-modal-body::-webkit-scrollbar-thumb:hover {
+                background: rgba(102,126,234,0.6);
+            }
+            /* ===== Футер — закреплён внизу, не скроллится ===== */
+            .vm-modal-footer {
+                flex-shrink: 0;
+                margin-top: 10px;
+                padding-top: 10px;
+                border-top: 1px solid rgba(255,255,255,0.06);
+                text-align: center;
             }
 
             /* ===== Inputs & Buttons ===== */
@@ -864,8 +1025,11 @@
             .vm-list {
                 max-height: 200px;
                 overflow-y: auto;
+                overscroll-behavior: contain;
+                scrollbar-width: thin;
+                scrollbar-color: rgba(102,126,234,0.3) transparent;
                 margin-bottom: 12px;
-                padding: 4px;
+                padding: 4px 10px;
                 background: rgba(0,0,0,0.2);
                 border-radius: 10px;
             }
@@ -1359,11 +1523,44 @@
         `;
     shadow.appendChild(style);
 
+    // ===== Изоляция скролла: над UI колесо/палец не крутят сайт =====
+    // Внутренняя прокрутка (модалка, списки) при этом продолжает работать.
+    function findUiScroller(el, dy) {
+      while (el) {
+        if (el.nodeType === Node.ELEMENT_NODE) {
+          const cs = getComputedStyle(el);
+          if (
+            (cs.overflowY === "auto" || cs.overflowY === "scroll") &&
+            el.scrollHeight > el.clientHeight + 1
+          ) {
+            // dy === null — touch, направление неизвестно
+            if (dy === null) return true;
+            const atTop = el.scrollTop <= 0;
+            const atBottom =
+              el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+            if ((dy < 0 && !atTop) || (dy > 0 && !atBottom)) return true;
+          }
+        }
+        el = el.parentElement;
+      }
+      return false;
+    }
+    function blockSiteScroll(e) {
+      const dy = e.type === "wheel" ? e.deltaY : null;
+      if (e.type === "wheel" && dy === 0) return;
+      if (findUiScroller(e.target, dy)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    shadow.addEventListener("wheel", blockSiteScroll, { passive: false });
+    shadow.addEventListener("touchmove", blockSiteScroll, { passive: false });
+
     // ===== FAB =====
     const fab = document.createElement("button");
     fab.className = "vm-fab";
     fab.textContent = "💀";
     fab.title = "Universal Marker";
+    fab.style.opacity = String((DATA.settings.fabOpacity || 100) / 100);
     shadow.appendChild(fab);
 
     // Якорь FAB в DOM страницы: для магнитной стыковки с FAB другого скрипта.
@@ -1445,6 +1642,7 @@
                 <button class="vm-tab" data-tab="help">${t("tab.help")}</button>
             </div>
 
+            <div class="vm-modal-body">
             <div class="vm-tab-content active" data-tab="nicks">
                 <div class="vm-search-wrap">
                     <input class="vm-search" id="vmNickSearch" placeholder="${t("search.nicks")}">
@@ -1550,6 +1748,22 @@
                     <span class="vm-setting-label">${t("set.showForever")}</span>
                     <input type="checkbox" id="vmShowForever" ${DATA.settings.showForever ? "checked" : ""}>
                 </div>
+                <div class="vm-setting-row">
+                    <span class="vm-setting-label">${t("set.autoHide")}</span>
+                    <input class="vm-input" type="number" id="vmAutoHideSec" min="1" max="600" value="${DATA.settings.autoHideSeconds}" style="width:80px;flex:unset;" ${DATA.settings.showForever ? "disabled" : ""}>
+                </div>
+                <div class="vm-setting-row">
+                    <span class="vm-setting-label">${t("set.dvdMode")}</span>
+                    <input type="checkbox" id="vmDvdMode" ${DATA.settings.dvdMode ? "checked" : ""} ${DATA.settings.showForever ? "" : "disabled"}>
+                </div>
+                <div class="vm-setting-row">
+                    <span class="vm-setting-label">${t("set.dvdSpeed")}</span>
+                    <input type="range" id="vmDvdSpeed" min="40" max="600" value="${DATA.settings.dvdSpeed}" style="width:120px;flex:unset;" ${DATA.settings.showForever && DATA.settings.dvdMode ? "" : "disabled"}>
+                </div>
+                <div class="vm-setting-row">
+                    <span class="vm-setting-label">${t("set.fabOpacity")}</span>
+                    <input type="range" id="vmFabOpacity" min="15" max="100" value="${DATA.settings.fabOpacity}" style="width:120px;flex:unset;">
+                </div>
                 <div class="vm-setting-row" style="border-bottom:none;">
                     <span class="vm-setting-label">${t("set.patterns")}</span>
                 </div>
@@ -1579,8 +1793,9 @@
                     ${t("help.storageP")}
                 </div>
             </div>
+            </div>
 
-            <div style="margin-top:10px;text-align:center;">
+            <div class="vm-modal-footer">
                 <a class="vm-donate-link" href="https://vidrimers.online/donate" target="_blank" rel="noopener">${t("donate")}</a>
                 <span style="opacity:0.4;margin:0 6px">·</span>
                 <a class="vm-donate-link" id="vmLicenseLink" href="#" style="cursor:pointer">${t("ui.license")}</a>
@@ -1937,7 +2152,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.1"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.2"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -2839,19 +3054,25 @@
     modal.querySelector("#vmRememberSite").onclick = openRememberSite;
 
     // Settings
-    const saveSettings = () => {
+    const saveSettings = (silent) => {
       DATA.settings.nickColor = modal.querySelector("#vmNickColor").value;
       DATA.settings.centerColor = modal.querySelector("#vmCenterColor").value;
       DATA.settings.centerBorder = modal.querySelector("#vmCenterBorder").value;
       DATA.settings.centerSize = modal.querySelector("#vmCenterSize").value;
       DATA.settings.showForever = modal.querySelector("#vmShowForever").checked;
+      DATA.settings.autoHideSeconds =
+        Number(modal.querySelector("#vmAutoHideSec").value) || 5;
+      DATA.settings.dvdMode = modal.querySelector("#vmDvdMode").checked;
+      DATA.settings.dvdSpeed = Number(modal.querySelector("#vmDvdSpeed").value) || 120;
+      DATA.settings.fabOpacity =
+        Number(modal.querySelector("#vmFabOpacity").value) || 100;
       DATA.settings.userIdPatterns = modal
         .querySelector("#vmPatterns")
         .value.split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
       saveData(DATA);
-      showToast(t("toast.settingsSaved"));
+      if (!silent) showToast(t("toast.settingsSaved"));
     };
 
     modal.querySelector("#vmNickColor").onchange = () => {
@@ -2862,11 +3083,59 @@
       modal.querySelector("#vmBulkColor").value =
         modal.querySelector("#vmNickColor").value;
     };
+    modal.querySelector("#vmCenterColor").oninput = () => {
+      saveSettings(true);
+      applyCenterMsgLive();
+    };
     modal.querySelector("#vmCenterColor").onchange = saveSettings;
+    modal.querySelector("#vmCenterBorder").oninput = () => {
+      saveSettings(true);
+      applyCenterMsgLive();
+    };
     modal.querySelector("#vmCenterBorder").onchange = saveSettings;
+    modal.querySelector("#vmCenterSize").oninput = () => {
+      saveSettings(true);
+      applyCenterMsgLive();
+    };
     modal.querySelector("#vmCenterSize").onchange = saveSettings;
-    modal.querySelector("#vmShowForever").onchange = saveSettings;
+    modal.querySelector("#vmShowForever").onchange = () => {
+      saveSettings();
+      syncProfileMsgControls();
+      applyCenterMsgLive();
+    };
+    modal.querySelector("#vmAutoHideSec").oninput = () => {
+      saveSettings(true);
+      applyCenterMsgLive();
+    };
+    modal.querySelector("#vmAutoHideSec").onchange = saveSettings;
+    modal.querySelector("#vmDvdMode").onchange = () => {
+      saveSettings();
+      syncProfileMsgControls();
+      applyCenterMsgLive();
+    };
+    modal.querySelector("#vmDvdSpeed").oninput = () => {
+      saveSettings(true);
+      applyCenterMsgLive();
+    };
+    modal.querySelector("#vmDvdSpeed").onchange = saveSettings;
+    // Прозрачность FAB — живой предпросмотр при движении ползунка
+    modal.querySelector("#vmFabOpacity").oninput = () => {
+      const v = Number(modal.querySelector("#vmFabOpacity").value) || 100;
+      fab.style.opacity = String(v / 100);
+    };
+    modal.querySelector("#vmFabOpacity").onchange = saveSettings;
     modal.querySelector("#vmPatterns").onblur = saveSettings;
+
+    // Связка контролов сообщения профиля: без «показывать всегда»
+    // таймер и DVD не нужны (сообщение всё равно исчезнет)
+    function syncProfileMsgControls() {
+      const forever = modal.querySelector("#vmShowForever").checked;
+      const dvd = modal.querySelector("#vmDvdMode").checked;
+      modal.querySelector("#vmAutoHideSec").disabled = forever;
+      modal.querySelector("#vmDvdMode").disabled = !forever;
+      modal.querySelector("#vmDvdSpeed").disabled = !forever || !dvd;
+    }
+    syncProfileMsgControls();
     const langSelect = modal.querySelector("#vmLang");
     langSelect.value = uiLang();
     langSelect.onchange = () => {
