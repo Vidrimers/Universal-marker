@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.2
+// @version      2026.12.3
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -443,7 +443,6 @@
       "tab.nicks": "👤 Nicks",
       "tab.profiles": "💀 Profiles",
       "tab.settings": "⚙️ Settings",
-      "tab.help": "? Help",
       "search.nicks": "Search by nick or label...",
       "search.profiles": "Search by ID or text...",
       "list.found": "Found: {a} of {b}",
@@ -520,6 +519,7 @@
       "help.exportP": '<p style="margin-top:12px;"><strong style="color:#a3b1ff;">📥📤 Export/Import</strong> — backup of all sites in one file.</p>',
       "help.storageP": '<p style="margin-top:8px;color:#666;font-size:11px;">Data is stored in Tampermonkey (GM_storage), it survives cookie clears.</p>',
       "donate": "Support the project",
+      "ui.help": "Help",
       "ui.license": "License",
       "ui.ok": "OK",
       "lic.title": "License",
@@ -572,7 +572,6 @@
       "tab.nicks": "👤 Ники",
       "tab.profiles": "💀 Профили",
       "tab.settings": "⚙️ Настройки",
-      "tab.help": "? Помощь",
       "search.nicks": "Поиск по нику или метке...",
       "search.profiles": "Поиск по ID или тексту...",
       "list.found": "Найдено: {a} из {b}",
@@ -649,6 +648,7 @@
       "help.exportP": '<p style="margin-top:12px;"><strong style="color:#a3b1ff;">📥📤 Экспорт/Импорт</strong> — бэкап всех сайтов одним файлом.</p>',
       "help.storageP": '<p style="margin-top:8px;color:#666;font-size:11px;">Данные в Tampermonkey (GM_storage), не пропадут при очистке кук.</p>',
       "donate": "Поддержать проект",
+      "ui.help": "Помощь",
       "ui.license": "Лицензия",
       "ui.ok": "ОК",
       "lic.title": "Лицензия",
@@ -1639,7 +1639,6 @@
                 <button class="vm-tab active" data-tab="nicks">${t("tab.nicks")}</button>
                 <button class="vm-tab" data-tab="profiles">${t("tab.profiles")}</button>
                 <button class="vm-tab" data-tab="settings">${t("tab.settings")}</button>
-                <button class="vm-tab" data-tab="help">${t("tab.help")}</button>
             </div>
 
             <div class="vm-modal-body">
@@ -1780,23 +1779,12 @@
                     </div>
                 </div>
             </div>
-
-            <div class="vm-tab-content" data-tab="help">
-                <div class="vm-help">
-                    <h3>${t("help.title")}</h3>
-                    ${t("help.nicksP")}
-                    ${t("help.nicksExP")}
-                    ${t("help.profilesP")}
-                    ${t("help.profilesExP")}
-                    ${t("help.patternsP")}
-                    ${t("help.exportP")}
-                    ${t("help.storageP")}
-                </div>
-            </div>
             </div>
 
             <div class="vm-modal-footer">
                 <a class="vm-donate-link" href="https://vidrimers.online/donate" target="_blank" rel="noopener">${t("donate")}</a>
+                <span style="opacity:0.4;margin:0 6px">·</span>
+                <a class="vm-donate-link" id="vmHelpLink" href="#" style="cursor:pointer">${t("ui.help")}</a>
                 <span style="opacity:0.4;margin:0 6px">·</span>
                 <a class="vm-donate-link" id="vmLicenseLink" href="#" style="cursor:pointer">${t("ui.license")}</a>
             </div>
@@ -2152,7 +2140,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.2"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.3"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -3238,6 +3226,35 @@
       });
     }
 
+    // Help — модалка, как «Лицензия»
+    function showHelp() {
+      const overlay = document.createElement("div");
+      overlay.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;pointer-events:auto;";
+      overlay.innerHTML = `
+        <div style="width:420px;max-width:92vw;max-height:80vh;display:flex;flex-direction:column;background:linear-gradient(160deg,#1a1a2e,#16213e);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:20px;color:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;line-height:1.55;box-shadow:0 24px 80px rgba(0,0,0,0.6);">
+          <div style="font-size:15px;font-weight:700;color:#fff;margin:0 0 10px;">${t("help.title")}</div>
+          <div class="vm-help" style="flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:8px;">
+            ${t("help.nicksP")}
+            ${t("help.nicksExP")}
+            ${t("help.profilesP")}
+            ${t("help.profilesExP")}
+            ${t("help.patternsP")}
+            ${t("help.exportP")}
+            ${t("help.storageP")}
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+            <button class="vm-btn vm-btn-primary" data-help="close">${t("ui.ok")}</button>
+          </div>
+        </div>`;
+      shadow.appendChild(overlay);
+      const close = () => overlay.remove();
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) close();
+      });
+      overlay.querySelector('[data-help="close"]').addEventListener("click", close);
+    }
+
     // Bug report — тело issue подставляется на языке интерфейса
     function openBugReport() {
       const ver =
@@ -3269,6 +3286,12 @@
       );
     }
     modal.querySelector("#vmReport").onclick = () => openBugReport();
+
+    // Help
+    modal.querySelector("#vmHelpLink").onclick = (e) => {
+      e.preventDefault();
+      showHelp();
+    };
 
     // License
     modal.querySelector("#vmLicenseLink").onclick = (e) => {
