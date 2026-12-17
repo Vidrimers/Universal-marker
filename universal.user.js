@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.11
+// @version      2026.12.12
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -1231,6 +1231,7 @@
                 display: flex;
                 align-items: center;
                 gap: 10px;
+                z-index: 1;
             }
             .vm-head-btn {
                 background: none;
@@ -2469,7 +2470,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.11"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.12"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -2502,6 +2503,9 @@
         if (!banner || !text || !btn) return; // защита от null
         text.textContent = t("upd.available", { a: CURRENT_VERSION, b: remoteVersion });
         banner.style.display = "flex";
+        // Кнопки шапки уводим под плашку — ничего не висит поверх неё
+        const actions = modal.querySelector(".vm-head-actions");
+        if (actions) actions.style.top = banner.offsetHeight + 10 + "px";
         btn.onclick = () => window.open(INSTALL_URL, "_blank");
       } catch (e) {
         console.warn("[Marker] Ошибка показа баннера:", e);
