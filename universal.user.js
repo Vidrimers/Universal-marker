@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.14
+// @version      2026.12.15
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -502,6 +502,7 @@
       "pick.bannerBulk": "Picking nicks: LMB — add line, Esc — exit",
       "prof.rememberSite": "🌐 Remember site",
       "prof.rememberSiteSaved": "✓ Site profile pattern saved",
+      "prof.rememberSiteAuto": "✓ Detected automatically",
       "prof.rememberTitle": "Site pattern (profile ID)",
       "prof.rememberUrl": "Test URL",
       "prof.rememberIdPh": "ID on this page (for generation)",
@@ -649,6 +650,7 @@
       "pick.bannerBulk": "Выбор ников: ЛКМ — добавить, Esc — выход",
       "prof.rememberSite": "🌐 Запомнить сайт",
       "prof.rememberSiteSaved": "✓ Паттерн профилей сайта сохранен",
+      "prof.rememberSiteAuto": "✓ Определяется автоматически",
       "prof.rememberTitle": "Паттерн сайта (ID профиля)",
       "prof.rememberUrl": "URL для проверки",
       "prof.rememberIdPh": "ID на этой странице (для генерации)",
@@ -1044,6 +1046,26 @@
                 padding-top: 10px;
                 border-top: 1px solid rgba(255,255,255,0.06);
                 text-align: center;
+            }
+            /* ===== Плашка «перезагрузите страницу» — слой поверх панели ===== */
+            .vm-reload-banner {
+                position: absolute;
+                inset: 0;
+                z-index: 30;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 14px;
+                padding: 20px;
+                background: #16213e;
+                border-radius: 20px;
+                text-align: center;
+            }
+            .vm-reload-title {
+                font-size: 14px;
+                font-weight: 700;
+                color: #fff;
             }
 
             /* ===== Inputs & Buttons ===== */
@@ -2479,7 +2501,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.14"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.15"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -2521,22 +2543,20 @@
       }
     }
 
-    // Плашка «перезагрузите страницу» — поверх всего скрипта,
-    // висит после кнопки «Обновить», пока страницу не перезагрузят
+    // Плашка «перезагрузите страницу» — слой поверх панели скрипта,
+    // перекрывает управление; сайт и FAB не трогает
     let reloadBannerEl = null;
     function showReloadBanner() {
       if (reloadBannerEl) return;
-      const overlay = document.createElement("div");
-      overlay.style.cssText =
-        "position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;pointer-events:auto;";
-      overlay.innerHTML = `
-        <div style="width:380px;max-width:92vw;background:linear-gradient(160deg,#1a1a2e,#16213e);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:20px;color:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;line-height:1.55;box-shadow:0 24px 80px rgba(0,0,0,0.6);text-align:center;">
-          <div style="font-size:15px;font-weight:700;color:#fff;margin:0 0 14px;">${t("reload.title")}</div>
-          <button class="vm-btn vm-btn-primary" data-reload="yes">${t("reload.btn")}</button>
-        </div>`;
-      shadow.appendChild(overlay);
-      reloadBannerEl = overlay;
-      overlay.querySelector('[data-reload="yes"]').addEventListener("click", () => {
+      const banner = document.createElement("div");
+      banner.className = "vm-reload-banner";
+      banner.innerHTML = `
+        <div class="vm-reload-title">${t("reload.title")}</div>
+        <button class="vm-btn vm-btn-primary" data-reload="yes">${t("reload.btn")}</button>
+      `;
+      modal.appendChild(banner);
+      reloadBannerEl = banner;
+      banner.querySelector('[data-reload="yes"]').addEventListener("click", () => {
         location.reload();
       });
     }
@@ -3523,6 +3543,11 @@
 
     // Ссылка на профиль: строим URL по шаблону (или фолбэк через текущий адрес)
     function profileUrl(id) {
+      // Steam — встроенный случай: профиль открывается по steamid64,
+      // это работает и для vanity-адресов (/id/имя), где ID в URL нет
+      if (location.hostname.includes("steamcommunity.com")) {
+        return "https://steamcommunity.com/profiles/" + encodeURIComponent(id);
+      }
       let tmpl = DATA.settings.profileUrlTemplate || "";
       if (!tmpl.includes("{id}")) {
         // Шаблона ещё нет — восстанавливаем из паттерна сайта
@@ -3790,6 +3815,12 @@
     function updateRememberSiteBtn() {
       const btn = modal.querySelector("#vmRememberSite");
       if (!btn) return;
+      // Steam распознаётся автоматически (g_rgProfileData) — паттерн не нужен
+      if (location.hostname.includes("steamcommunity.com")) {
+        btn.textContent = t("prof.rememberSiteAuto");
+        btn.classList.add("vm-btn-saved");
+        return;
+      }
       // Сайт «запомнен», если есть паттерн, привязанный к его хосту
       // (обученные паттерны содержат хост) — это переживает перезагрузку
       // и не зависит от того, на какой странице сайта мы сейчас.
