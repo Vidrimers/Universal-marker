@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.13
+// @version      2026.12.14
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -1077,7 +1077,11 @@
             }
             .vm-btn-primary { background: linear-gradient(135deg, #667eea, #764ba2); color: white; }
             .vm-btn-primary:hover { opacity: 0.85; transform: translateY(-1px); }
-            .vm-btn-success { background: #2ecc71; color: white; }
+            .vm-btn-calm {
+                background: rgba(102,126,234,0.18);
+                color: #a3b1ff;
+                border: 1px solid rgba(102,126,234,0.35);
+            }
             .vm-btn-warning { background: #f39c12; color: white; }
             .vm-btn-danger { background: #e74c3c; color: white; }
             .vm-btn-report { background: #f312da;; color: white; }
@@ -2077,7 +2081,7 @@
                 <div class="vm-setting-row" style="border-bottom:none;margin-top:14px;">
                     <span class="vm-setting-label">${t("set.exportImport")}</span>
                     <div style="display:flex;gap:6px;">
-                        <button class="vm-btn vm-btn-success" id="vmExportAll">${t("set.export")}</button>
+                        <button class="vm-btn vm-btn-calm" id="vmExportAll">${t("set.export")}</button>
                         <button class="vm-btn vm-btn-warning" id="vmImportAll">${t("set.import")}</button>
                     </div>
                 </div>
@@ -2475,7 +2479,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.13"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.14"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
