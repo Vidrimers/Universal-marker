@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.12
+// @version      2026.12.13
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -468,6 +468,8 @@
       "upd.available": "🆕 Update available: v{a} → v{b}",
       "upd.check": "🔍 Check for updates",
       "upd.checking": "⏳ Checking...",
+      "reload.title": "Reload the page to apply the changes",
+      "reload.btn": "Reload",
       "tab.nicks": "👤 Nicks",
       "tab.profiles": "💀 Profiles",
       "tab.settings": "⚙️ Settings",
@@ -613,6 +615,8 @@
       "upd.available": "🆕 Доступно обновление: v{a} → v{b}",
       "upd.check": "🔍 Проверить обновления",
       "upd.checking": "⏳ Проверяем...",
+      "reload.title": "Перезагрузите страницу для применения изменений",
+      "reload.btn": "Перезагрузить",
       "tab.nicks": "👤 Ники",
       "tab.profiles": "💀 Профили",
       "tab.settings": "⚙️ Настройки",
@@ -940,6 +944,7 @@
 
             /* ===== Header (шапка-тайтлбар: drag + липкая) ===== */
             .vm-header {
+                position: relative;
                 flex-shrink: 0;
                 padding: 5px 0px 0px;
                 cursor: move;
@@ -1704,21 +1709,21 @@
 
             /* ===== Update banner ===== */
             .vm-update-banner {
+                /* слой поверх всей шапки: перекрывает заголовок и кнопки */
+                position: absolute;
+                inset: 0;
+                z-index: 5;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
                 gap: 10px;
                 padding: 10px 14px;
-                margin-bottom: 10px;
-                background: rgba(46,204,113,0.1);
+                background: #162a20;
                 border: 1px solid rgba(46,204,113,0.35);
                 border-radius: 10px;
                 font-size: 12px;
                 color: #2ecc71;
                 animation: vm-update-glow 2s ease-in-out infinite;
-                /* поверх vm-head-actions внутри шапки */
-                position: relative;
-                z-index: 5;
             }
             @keyframes vm-update-glow {
                 0%, 100% { border-color: rgba(46,204,113,0.35); }
@@ -2470,7 +2475,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.12"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.13"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -2503,13 +2508,33 @@
         if (!banner || !text || !btn) return; // защита от null
         text.textContent = t("upd.available", { a: CURRENT_VERSION, b: remoteVersion });
         banner.style.display = "flex";
-        // Кнопки шапки уводим под плашку — ничего не висит поверх неё
-        const actions = modal.querySelector(".vm-head-actions");
-        if (actions) actions.style.top = banner.offsetHeight + 10 + "px";
-        btn.onclick = () => window.open(INSTALL_URL, "_blank");
+        btn.onclick = () => {
+          showReloadBanner();
+          window.open(INSTALL_URL, "_blank");
+        };
       } catch (e) {
         console.warn("[Marker] Ошибка показа баннера:", e);
       }
+    }
+
+    // Плашка «перезагрузите страницу» — поверх всего скрипта,
+    // висит после кнопки «Обновить», пока страницу не перезагрузят
+    let reloadBannerEl = null;
+    function showReloadBanner() {
+      if (reloadBannerEl) return;
+      const overlay = document.createElement("div");
+      overlay.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;pointer-events:auto;";
+      overlay.innerHTML = `
+        <div style="width:380px;max-width:92vw;background:linear-gradient(160deg,#1a1a2e,#16213e);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:20px;color:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;line-height:1.55;box-shadow:0 24px 80px rgba(0,0,0,0.6);text-align:center;">
+          <div style="font-size:15px;font-weight:700;color:#fff;margin:0 0 14px;">${t("reload.title")}</div>
+          <button class="vm-btn vm-btn-primary" data-reload="yes">${t("reload.btn")}</button>
+        </div>`;
+      shadow.appendChild(overlay);
+      reloadBannerEl = overlay;
+      overlay.querySelector('[data-reload="yes"]').addEventListener("click", () => {
+        location.reload();
+      });
     }
 
     // Вставляем текущую версию в настройки и шапку
