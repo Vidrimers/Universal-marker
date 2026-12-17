@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.15
+// @version      2026.12.16
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -1058,13 +1058,30 @@
                 justify-content: center;
                 gap: 14px;
                 padding: 20px;
-                background: #16213e;
+                background: rgba(22, 33, 62, 0.78);
+                backdrop-filter: blur(3px);
                 border-radius: 20px;
                 text-align: center;
             }
             .vm-reload-title {
                 font-size: 14px;
                 font-weight: 700;
+                color: #fff;
+            }
+            .vm-reload-btn {
+                padding: 8px 20px;
+                border: 1px solid rgba(46,204,113,0.5);
+                border-radius: 8px;
+                background: rgba(46,204,113,0.2);
+                color: #2ecc71;
+                font-size: 13px;
+                font-weight: 600;
+                font-family: inherit;
+                cursor: pointer;
+                transition: all 0.2s;
+            }
+            .vm-reload-btn:hover {
+                background: rgba(46,204,113,0.35);
                 color: #fff;
             }
 
@@ -2501,7 +2518,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.15"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.16"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -2552,7 +2569,7 @@
       banner.className = "vm-reload-banner";
       banner.innerHTML = `
         <div class="vm-reload-title">${t("reload.title")}</div>
-        <button class="vm-btn vm-btn-primary" data-reload="yes">${t("reload.btn")}</button>
+        <button class="vm-reload-btn" data-reload="yes">${t("reload.btn")}</button>
       `;
       modal.appendChild(banner);
       reloadBannerEl = banner;
