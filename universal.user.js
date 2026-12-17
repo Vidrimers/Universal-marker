@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.7
+// @version      2026.12.11
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -499,7 +499,7 @@
       "pick.bannerSingle": "Picking a nick: LMB — confirm, Esc — exit",
       "pick.bannerBulk": "Picking nicks: LMB — add line, Esc — exit",
       "prof.rememberSite": "🌐 Remember site",
-      "prof.rememberSiteSaved": "✓ Site remembered",
+      "prof.rememberSiteSaved": "✓ Site profile pattern saved",
       "prof.rememberTitle": "Site pattern (profile ID)",
       "prof.rememberUrl": "Test URL",
       "prof.rememberIdPh": "ID on this page (for generation)",
@@ -524,6 +524,7 @@
       "choose.title": "Choose a profile",
       "choose.forNick": "Several profiles are linked to \"{nick}\"",
       "choose.openProfile": "Open profile",
+      "link.tip": "Linked to a profile in the “Profiles” tab",
       "steam.auto": "⚡ Steam page — data detected automatically",
       "steam.profilePh": "Profile label",
       "steam.addProfile": "➕ Profile",
@@ -549,6 +550,10 @@
       "note.title": "Note",
       "note.add": "Add a note",
       "note.ph": "Note about the nick...",
+      "note.del": "Delete note",
+      "edit.unsaved": "Save changes?",
+      "edit.save": "Save",
+      "edit.discard": "Don't save",
       "help.title": "How to use",
       "help.nicksP": '<p><strong style="color:#a3b1ff;">👤 Nicks</strong> — nickname highlighting on the page. Add a nick and a label, and your text will appear next to every mention.</p>',
       "help.nicksExP": '<p class="vm-code">Example: <strong>beex</strong> → <strong>scammer</strong><br>Result: beex <span style="color:#ff4444;font-weight:bold;">(scammer)</span></p>',
@@ -639,7 +644,7 @@
       "pick.bannerSingle": "Выбор ника: ЛКМ — подтвердить, Esc — выход",
       "pick.bannerBulk": "Выбор ников: ЛКМ — добавить, Esc — выход",
       "prof.rememberSite": "🌐 Запомнить сайт",
-      "prof.rememberSiteSaved": "✓ Сайт запомнен",
+      "prof.rememberSiteSaved": "✓ Паттерн профилей сайта сохранен",
       "prof.rememberTitle": "Паттерн сайта (ID профиля)",
       "prof.rememberUrl": "URL для проверки",
       "prof.rememberIdPh": "ID на этой странице (для генерации)",
@@ -664,6 +669,7 @@
       "choose.title": "Выберите профиль",
       "choose.forNick": "К нику «{nick}» привязано несколько профилей",
       "choose.openProfile": "Открыть профиль",
+      "link.tip": "Связан с профилем во вкладке «Профили»",
       "steam.auto": "⚡ Страница Steam — данные определены автоматически",
       "steam.profilePh": "Метка для профиля",
       "steam.addProfile": "➕ Профиль",
@@ -689,6 +695,10 @@
       "note.title": "Заметка",
       "note.add": "Добавить заметку",
       "note.ph": "Заметка о нике...",
+      "note.del": "Удалить заметку",
+      "edit.unsaved": "Сохранить изменения?",
+      "edit.save": "Сохранить",
+      "edit.discard": "Не сохранять",
       "help.title": "Как пользоваться",
       "help.nicksP": '<p><strong style="color:#a3b1ff;">👤 Ники</strong> — подсветка ников на странице. Добавь ник и метку, и рядом с каждым упоминанием появится твой текст.</p>',
       "help.nicksExP": '<p class="vm-code">Пример: <strong>beex</strong> → <strong>scammer</strong><br>Результат: beex <span style="color:#ff4444;font-weight:bold;">(scammer)</span></p>',
@@ -794,11 +804,14 @@
   let uiFabObserver = null;
   let uiResizeHandler = null;
   let uiPickCleanup = null;
+  let uiSelectCleanup = null;
+  let uiActiveTab = "nicks"; // активная вкладка переживает пересборку UI
 
   function rebuildUI() {
     if (uiFabObserver) { uiFabObserver.disconnect(); uiFabObserver = null; }
     if (uiResizeHandler) { window.removeEventListener("resize", uiResizeHandler); uiResizeHandler = null; }
     if (uiPickCleanup) { uiPickCleanup(); uiPickCleanup = null; }
+    if (uiSelectCleanup) { uiSelectCleanup(); uiSelectCleanup = null; }
     if (uiHost) { uiHost.remove(); uiHost = null; }
     const staleAnchor = document.querySelector(".vm-fab-anchor");
     if (staleAnchor) staleAnchor.remove();
@@ -1137,6 +1150,7 @@
             .vm-edit-row {
                 display: flex;
                 flex-direction: row;
+                flex-wrap: wrap;
                 gap: 6px;
                 padding: 8px 12px;
                 border-radius: 8px;
@@ -1146,6 +1160,14 @@
             }
             .vm-edit-row .vm-input { flex: 1; padding: 6px 10px; font-size: 12px; }
             .vm-edit-row .vm-btn { padding: 6px 10px; font-size: 12px; }
+            /* Вторая строка редактора профиля: текст + кнопки */
+            .vm-edit-row-2 {
+                display: flex;
+                flex-direction: row;
+                gap: 6px;
+                width: 100%;
+                align-items: center;
+            }
 
             /* ===== Add Row ===== */
             .vm-add-row {
@@ -1361,7 +1383,7 @@
             .vm-note-panel textarea {
                 flex: 1;
                 min-height: 56px;
-                resize: vertical;
+                resize: none;
                 font-family: inherit;
                 font-size: 12px;
                 line-height: 1.5;
@@ -1373,6 +1395,58 @@
                 outline: none;
             }
             .vm-note-panel textarea:focus { border-color: rgba(102,126,234,0.5); }
+            /* Кнопки редактора заметки: сохранить / удалить — столбиком */
+            .vm-note-actions {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                flex-shrink: 0;
+            }
+            .vm-note-actions .vm-btn {
+                padding: 5px 10px;
+                font-size: 12px;
+                border-radius: 6px;
+            }
+
+            /* Кнопки действий — появляются при наведении на строку */
+            .vm-edit-btn,
+            .vm-delete-btn,
+            .vm-note-add {
+                opacity: 0;
+                pointer-events: none;
+                transition: opacity 0.15s;
+            }
+            .vm-list-item:hover .vm-edit-btn,
+            .vm-list-item:hover .vm-delete-btn,
+            .vm-list-item:hover .vm-note-add {
+                opacity: 1;
+                pointer-events: auto;
+            }
+
+            /* Просмотр заметки — плавно выезжает под строкой */
+            .vm-note-view {
+                display: grid;
+                grid-template-rows: 0fr;
+                transition: grid-template-rows 0.25s ease;
+            }
+            .vm-note-view.open {
+                grid-template-rows: 1fr;
+            }
+            .vm-note-view-inner {
+                overflow: hidden;
+                min-height: 0;
+            }
+            .vm-note-view-text {
+                padding: 8px 12px;
+                background: rgba(102,126,234,0.06);
+                border-left: 2px solid rgba(102,126,234,0.3);
+                border-radius: 0 0 8px 8px;
+                font-size: 12px;
+                line-height: 1.5;
+                color: #cfd6ff;
+                white-space: pre-wrap;
+                word-break: break-word;
+            }
             .vm-note-save {
                 padding: 5px 10px;
                 font-size: 12px;
@@ -1452,6 +1526,67 @@
             }
             .vm-sort-select option { background: #1a1a2e; color: #e0e0e0; }
 
+            /* Выпадашка языка (своя — нативный select не красится при наведении) */
+            .vm-select {
+                position: relative;
+                flex: unset;
+            }
+            .vm-select-btn {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                width: 130px;
+                padding: 9px 12px;
+                background: rgba(0,0,0,0.4);
+                border: 1px solid rgba(255,255,255,0.08);
+                border-radius: 8px;
+                color: #fff;
+                font-size: 13px;
+                font-family: inherit;
+                cursor: pointer;
+            }
+            .vm-select-caret {
+                opacity: 0.5;
+                font-size: 10px;
+            }
+            .vm-select-list {
+                position: absolute;
+                right: 0;
+                top: calc(100% + 4px);
+                z-index: 20;
+                min-width: 100%;
+                background: #1a1a2e;
+                border: 1px solid rgba(255,255,255,0.12);
+                border-radius: 8px;
+                padding: 4px;
+                box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+            }
+            .vm-select-list[hidden] { display: none; }
+            .vm-select-item {
+                background: none;
+                border: none;
+                color: #888;
+                text-align: left;
+                padding: 7px 10px;
+                border-radius: 6px;
+                cursor: pointer;
+                font-size: 13px;
+                font-family: inherit;
+                transition: background 0.15s, color 0.15s;
+            }
+            .vm-select-item:hover {
+                background: rgba(102,126,234,0.35);
+                color: #fff;
+            }
+            .vm-select-item.selected {
+                background: rgba(102,126,234,0.22);
+                color: #a3b1ff;
+            }
+
             /* ===== Ссылка на профиль в списке ===== */
             .vm-profile-link {
                 color: #a3b1ff;
@@ -1461,6 +1596,30 @@
             .vm-profile-link:hover {
                 text-decoration: underline;
                 color: #c3ccff;
+            }
+            /* Иконка связи ника с профилем */
+            .vm-link-mark {
+                font-size: 10px;
+                opacity: 0.55;
+                margin-left: 4px;
+                vertical-align: middle;
+            }
+            /* Всплывающее описание иконки связи */
+            .vm-link-tip {
+                position: fixed;
+                z-index: 2147483646;
+                pointer-events: none;
+                display: none;
+                max-width: 320px;
+                padding: 6px 10px;
+                background: rgba(22, 33, 62, 0.97);
+                border: 1px solid rgba(102,126,234,0.4);
+                border-radius: 8px;
+                color: #cfd6ff;
+                font-size: 11px;
+                line-height: 1.4;
+                white-space: nowrap;
+                box-shadow: 0 6px 20px rgba(0,0,0,0.4);
             }
             .vm-pick-banner {
                 position: absolute;
@@ -1854,10 +2013,16 @@
             <div class="vm-tab-content" data-tab="settings">
                 <div class="vm-setting-row">
                     <span class="vm-setting-label">${t("set.lang")}</span>
-                    <select class="vm-input" id="vmLang" style="width:120px;flex:unset;">
-                        <option value="en">English</option>
-                        <option value="ru">Русский</option>
-                    </select>
+                    <div class="vm-select" id="vmLang">
+                        <button type="button" class="vm-select-btn" id="vmLangBtn">
+                            <span id="vmLangLabel"></span>
+                            <span class="vm-select-caret">▾</span>
+                        </button>
+                        <div class="vm-select-list" id="vmLangList" hidden>
+                            <button type="button" class="vm-select-item" data-lang="en">English</button>
+                            <button type="button" class="vm-select-item" data-lang="ru">Русский</button>
+                        </div>
+                    </div>
                 </div>
                 <div class="vm-setting-row">
                     <span class="vm-setting-label">${t("set.nickColor")}</span>
@@ -1898,7 +2063,7 @@
                 <div class="vm-setting-row" style="border-bottom:none;">
                     <span class="vm-setting-label">${t("set.patterns")}</span>
                 </div>
-                <textarea class="vm-input" id="vmPatterns" rows="3" style="resize:vertical;margin-top:6px;">${(DATA.settings.userIdPatterns || []).join("\n")}</textarea>
+                <textarea class="vm-input vm-textarea-fill" id="vmPatterns" rows="3" style="height:130px;margin-top:6px;">${(DATA.settings.userIdPatterns || []).join("\n")}</textarea>
                 <div class="vm-setting-row" style="border-bottom:none;margin-top:14px;">
                     <span class="vm-setting-label">${t("set.version")} <strong style="color:#a3b1ff;" id="vmCurrentVersion"></strong></span>
                     <button class="vm-btn vm-btn-ghost" id="vmCheckUpdate" style="font-size:11px;padding:4px 10px;">${t("upd.check")}</button>
@@ -2245,6 +2410,7 @@
         modal.querySelectorAll(".vm-tab-content").forEach((el) => el.classList.remove("active"));
         modal.querySelector(`.vm-tab[data-tab='${tabName}']`).classList.add("active");
         modal.querySelector(`.vm-tab-content[data-tab='${tabName}']`).classList.add("active");
+        uiActiveTab = tabName;
       }
 
       // ── Добавить профиль ──
@@ -2303,7 +2469,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.7"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.11"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -2403,8 +2569,12 @@
         modal
           .querySelector(`.vm-tab-content[data-tab="${tab.dataset.tab}"]`)
           .classList.add("active");
+        uiActiveTab = tab.dataset.tab;
       };
     });
+    // Восстанавливаем вкладку после пересборки UI (например, смены языка)
+    const savedTab = modal.querySelector(`.vm-tab[data-tab="${uiActiveTab}"]`);
+    if (savedTab && !savedTab.classList.contains("active")) savedTab.click();
 
     // Render lists
     function renderLists() {
@@ -2497,22 +2667,26 @@
             // Ник кликабелен, если есть профиль с таким ником (точное совпадение)
             const linked = profsByNick(nick).length > 0;
             const nickHtml = linked
-              ? `<a class="vm-profile-link" data-nick-link="${escapeHtml(nick)}" title="${t("choose.openProfile")}"><strong>${escapeHtml(nick)}</strong></a>`
+              ? `<a class="vm-profile-link" data-nick-link="${escapeHtml(nick)}" title="${t("choose.openProfile")}"><strong>${escapeHtml(nick)}</strong></a><span class="vm-link-mark">🔗</span>`
               : `<strong>${escapeHtml(nick)}</strong>`;
             return `
                 <div class="vm-list-item-wrap">
                     <div class="vm-list-item" data-nick-row="${escapeHtml(nick)}">
                         <span class="vm-list-item-text">
-                            <span class="vm-nick-color-dot" style="background:${escapeHtml(color)}"></span>${nickHtml}<span class="vm-arrow">→</span>${escapeHtml(d.label)}${hasNote ? `<button class="vm-note-dot" data-note-nick="${escapeHtml(nick)}" title="${t("note.title")}">✎</button>` : `<button class="vm-note-dot vm-note-add" data-note-nick="${escapeHtml(nick)}" title="${t("note.add")}" style="opacity:0.35;">+</button>`}
+                            <span class="vm-nick-color-dot" style="background:${escapeHtml(color)}"></span>${nickHtml}<span class="vm-arrow">→</span>${escapeHtml(d.label)}${hasNote ? `<button class="vm-note-dot" data-note-nick="${escapeHtml(nick)}" title="${t("note.title")}">✎</button>` : `<button class="vm-note-dot vm-note-add" data-note-nick="${escapeHtml(nick)}" title="${t("note.add")}">+</button>`}
                         </span>
                         <span class="vm-item-actions">
                             <button class="vm-edit-btn" data-nick="${escapeHtml(nick)}" data-label="${escapeHtml(d.label)}" data-color="${escapeHtml(color)}">✎</button>
                             <button class="vm-delete-btn" data-nick="${escapeHtml(nick)}">✕</button>
                         </span>
                     </div>
+                    ${hasNote ? `<div class="vm-note-view" data-note-view="${escapeHtml(nick)}"><div class="vm-note-view-inner"><div class="vm-note-view-text">${escapeHtml(d.note)}</div></div></div>` : ""}
                     <div class="vm-note-panel" data-note-panel="${escapeHtml(nick)}">
                         <textarea placeholder="${t("note.ph")}">${escapeHtml(d.note || "")}</textarea>
-                        <button class="vm-btn vm-btn-primary vm-note-save" data-save-nick="${escapeHtml(nick)}">✓</button>
+                        <div class="vm-note-actions">
+                            <button class="vm-btn vm-btn-primary vm-note-save" data-save-nick="${escapeHtml(nick)}">✓</button>
+                            <button class="vm-btn vm-btn-danger vm-note-del" data-del-note="${escapeHtml(nick)}" title="${t("note.del")}">✕</button>
+                        </div>
                     </div>
                 </div>
             `;
@@ -2551,9 +2725,16 @@
         bindProfileLink(a, (newTab) => openProfileByNick(a.dataset.nickLink, newTab));
       });
 
-      // Nick edit handlers
+      // Иконка 🔗 — всплывает пояснение о связи через «Профили»
+      nickList.querySelectorAll(".vm-link-mark").forEach((el) => {
+        el.onmouseenter = () => showLinkTip(el);
+        el.onmouseleave = hideLinkTip;
+      });
+
+      // Nick edit handlers — только одна форма редактирования за раз
       nickList.querySelectorAll(".vm-edit-btn").forEach((btn) => {
         btn.onclick = () => {
+          const openForm = () => {
           const oldNick = btn.dataset.nick;
           const oldLabel = btn.dataset.label;
           const oldColor = btn.dataset.color || DATA.settings.nickColor;
@@ -2576,6 +2757,10 @@
             <button class="vm-btn vm-btn-ghost vm-cancel-nick">✕</button>
           `;
           wrap.replaceWith(editRow);
+          editRow._isDirty = () =>
+            editRow.querySelector(".vm-edit-nick").value.trim() !== oldNick ||
+            editRow.querySelector(".vm-edit-label").value.trim() !== oldLabel ||
+            editRow.querySelector(".vm-edit-color").value !== oldColor;
           editRow.querySelector(".vm-save-nick").onclick = () => {
             const newNick = editRow.querySelector(".vm-edit-nick").value.trim();
             const newLabel = editRow
@@ -2601,6 +2786,14 @@
           };
           editRow.querySelector(".vm-cancel-nick").onclick = () =>
             renderLists();
+          };
+          const editNick = btn.dataset.nick;
+          switchEdit(openForm, () => {
+            const b = [...nickList.querySelectorAll(".vm-edit-btn")].find(
+              (x) => x.dataset.nick === editNick,
+            );
+            if (b) b.click();
+          });
         };
       });
 
@@ -2612,7 +2805,61 @@
           const panel = nickList.querySelector(`[data-note-panel="${nick}"]`);
           if (!panel) return;
           const isOpen = panel.classList.toggle("open");
-          if (isOpen) panel.querySelector("textarea").focus();
+          if (isOpen) {
+            panel.querySelector("textarea").focus();
+            // просмотр этой же заметки закрываем — чтобы не дублировать
+            const view = nickList.querySelector(`[data-note-view="${nick}"]`);
+            if (view) view.classList.remove("open");
+          }
+        };
+      });
+
+      // Клик по пустому месту строки — плавный просмотр заметки (аккордеон)
+      nickList.querySelectorAll(".vm-note-view").forEach((view) => {
+        const wrap = view.closest(".vm-list-item-wrap");
+        const row = wrap && wrap.querySelector(".vm-list-item");
+        if (!row) return;
+        row.addEventListener("click", (e) => {
+          if (e.target.closest("button, a")) return; // кнопки/ссылки — своя логика
+          const isOpen = view.classList.contains("open");
+          nickList.querySelectorAll(".vm-note-view.open").forEach((v) => {
+            if (v !== view) v.classList.remove("open");
+          });
+          if (!isOpen) {
+            // редактор этой же заметки закрываем — просмотр вместо него
+            const panel = wrap.querySelector(".vm-note-panel");
+            if (panel) panel.classList.remove("open");
+          }
+          view.classList.toggle("open", !isOpen);
+        });
+      });
+
+      // Enter сохраняет заметку, Shift+Enter — перенос строки
+      nickList.querySelectorAll(".vm-note-panel textarea").forEach((ta) => {
+        ta.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" || e.shiftKey) return;
+          if (e.isComposing || e.keyCode === 229) return; // IME
+          e.preventDefault();
+          const saveBtn = ta.parentElement.querySelector(".vm-note-save");
+          if (saveBtn) saveBtn.click();
+        });
+      });
+
+      // Удаление заметки — сразу, без подтверждения
+      nickList.querySelectorAll(".vm-note-del").forEach((btn) => {
+        btn.onclick = () => {
+          const nick = btn.dataset.delNote;
+          const d = getNickData(nick);
+          if (!d) return;
+          DATA.nicknames[nick] = {
+            label: d.label,
+            color: d.color,
+            note: "",
+            createdAt: d.createdAt,
+          };
+          saveData(DATA);
+          renderLists();
+          showToast(t("toast.noteDeleted"));
         };
       });
 
@@ -2635,9 +2882,10 @@
         };
       });
 
-      // Profile edit handlers
+      // Profile edit handlers — только одна форма редактирования за раз
       profList.querySelectorAll(".vm-edit-btn").forEach((btn) => {
         btn.onclick = () => {
+          const openForm = () => {
           const oldId = btn.dataset.prof;
           const d = getProfData(oldId) || { msg: "", nick: "" };
           const row = document.createElement("div");
@@ -2649,11 +2897,17 @@
                             <input class="vm-input vm-edit-nick" value="${escapeHtml(d.nick || "")}" placeholder="${t("ph.nick")}">
                             <button type="button" class="vm-pick-btn vm-edit-pick" title="${t("pick.icon")}">⌖</button>
                         </div>
-                        <input class="vm-input vm-edit-text" value="${escapeHtml(d.msg || "")}" placeholder="${t("ph.text")}">
-                        <button class="vm-btn vm-btn-primary vm-save-prof">✓</button>
-                        <button class="vm-btn vm-btn-ghost vm-cancel-prof">✕</button>
+                        <div class="vm-edit-row-2">
+                            <input class="vm-input vm-edit-text" value="${escapeHtml(d.msg || "")}" placeholder="${t("ph.text")}">
+                            <button class="vm-btn vm-btn-primary vm-save-prof">✓</button>
+                            <button class="vm-btn vm-btn-ghost vm-cancel-prof">✕</button>
+                        </div>
                     `;
           btn.closest(".vm-list-item").replaceWith(row);
+          row._isDirty = () =>
+            row.querySelector(".vm-edit-id").value.trim() !== oldId ||
+            row.querySelector(".vm-edit-nick").value.trim() !== (d.nick || "") ||
+            row.querySelector(".vm-edit-text").value.trim() !== (d.msg || "");
           row.querySelector(".vm-save-prof").onclick = () => {
             const newId = row.querySelector(".vm-edit-id").value.trim();
             const newNick = row.querySelector(".vm-edit-nick").value.trim();
@@ -2675,6 +2929,14 @@
             showToast(t("toast.saved"));
           };
           row.querySelector(".vm-cancel-prof").onclick = () => renderLists();
+          };
+          const editProfId = btn.dataset.prof;
+          switchEdit(openForm, () => {
+            const b = [...profList.querySelectorAll(".vm-edit-btn")].find(
+              (x) => x.dataset.prof === editProfId,
+            );
+            if (b) b.click();
+          });
         };
       });
 
@@ -3178,10 +3440,69 @@
       showToast(t("toast.profileAddedOk"));
     };
 
+    // ID текущего профиля → в форму добавления (только заполнить, без добавления).
+    // Не затирает то, что уже введено руками.
+    {
+      const profIdInput = modal.querySelector("#vmNewProfId");
+      const detectedId = getEffectiveUserId();
+      if (detectedId && !profIdInput.value.trim()) profIdInput.value = detectedId;
+    }
+
+    // ===== Enter в полях = клик кнопки добавления =====
+    // В textarea Enter отправляет, Shift+Enter — новая строка
+    function bindEnter(inputSel, btnSel) {
+      const input = modal.querySelector(inputSel);
+      const btn = modal.querySelector(btnSel);
+      if (!input || !btn) return;
+      input.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        if (e.isComposing || e.keyCode === 229) return; // IME-композиция
+        if (e.shiftKey) return; // Shift+Enter — перенос строки
+        e.preventDefault();
+        btn.click();
+      });
+    }
+    bindEnter("#vmNewNick", "#vmAddNick");
+    bindEnter("#vmNewLabel", "#vmAddNick");
+    bindEnter("#vmNewProfId", "#vmAddProf");
+    bindEnter("#vmNewProfNick", "#vmAddProf");
+    bindEnter("#vmNewProfText", "#vmAddProf");
+
     // ===== Запомнить сайт: паттерн URL → ID профиля =====
+    // Шаблон ссылки обратно из паттерна:
+    // "^https://site\.com/member/(\d+)..." → "https://site.com/member/{id}..."
+    // (для старых сохранений, где profileUrlTemplate ещё не сохранялся)
+    function templateFromPattern(pat) {
+      try {
+        let s = String(pat);
+        if (!s.startsWith("^")) return "";
+        s = s.slice(1);
+        const tail = "(?![^/?#&])"; // хвостовая граница сегмента — не часть URL
+        if (s.endsWith(tail)) s = s.slice(0, -tail.length);
+        s = s.replace("(\\d+)", "{id}").replace("([^/?#&]+)", "{id}");
+        if (!s.includes("{id}")) return "";
+        s = s.replace(/\\(.)/g, "$1"); // снимаем экранирование regex
+        return /^https?:\/\//u.test(s) ? s : "";
+      } catch (e) {
+        return "";
+      }
+    }
+
     // Ссылка на профиль: строим URL по шаблону (или фолбэк через текущий адрес)
     function profileUrl(id) {
-      const tmpl = DATA.settings.profileUrlTemplate || "";
+      let tmpl = DATA.settings.profileUrlTemplate || "";
+      if (!tmpl.includes("{id}")) {
+        // Шаблона ещё нет — восстанавливаем из паттерна сайта
+        for (const p of DATA.settings.userIdPatterns || []) {
+          const t = templateFromPattern(p);
+          if (t) {
+            tmpl = t;
+            DATA.settings.profileUrlTemplate = t;
+            saveData(DATA);
+            break;
+          }
+        }
+      }
       if (tmpl && tmpl.includes("{id}")) {
         return tmpl.split("{id}").join(encodeURIComponent(id));
       }
@@ -3235,6 +3556,25 @@
       showProfileChooser(nick, matches);
     }
 
+    // Всплышка о связи ника с профилем (наведение на 🔗)
+    const linkTipEl = document.createElement("div");
+    linkTipEl.className = "vm-link-tip";
+    shadow.appendChild(linkTipEl);
+
+    function showLinkTip(el) {
+      linkTipEl.textContent = t("link.tip");
+      linkTipEl.style.display = "block";
+      const r = el.getBoundingClientRect();
+      linkTipEl.style.left = Math.max(
+        8,
+        Math.min(r.left - 60, window.innerWidth - 330),
+      ) + "px";
+      linkTipEl.style.top = r.bottom + 8 + "px";
+    }
+    function hideLinkTip() {
+      linkTipEl.style.display = "none";
+    }
+
     function showProfileChooser(nick, matches) {
       const overlay = document.createElement("div");
       overlay.style.cssText =
@@ -3275,12 +3615,11 @@
       });
     }
 
-    // Шаблон URL из примера: URL с ID, заменённым на {id}
+    // Шаблон URL из примера: URL с ID, заменённым на {id} (точная форма страницы)
     function suggestTemplate(url, id) {
       if (!url || !id) return "";
-      const idRe = new RegExp(
-        "(?<![\\w])" + id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\w])",
-      );
+      const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const idRe = new RegExp("(?<![\\w])" + esc(id) + "(?![\\w])");
       const m = idRe.exec(url);
       if (!m) return "";
       return url.slice(0, m.index) + "{id}" + url.slice(m.index + id.length);
@@ -3295,22 +3634,17 @@
       } catch (e) {
         return "";
       }
-      // Шаблон привязан к хосту, чтобы не сработать на чужих сайтах
+      // Паттерн НЕ «рыхлый»: хост + точная форма URL профиля (с хвостом
+      // и query) — работает именно со страницей профиля, а не со всем сайтом
       const scoped = u.origin + u.pathname + u.search;
       const idRe = new RegExp("(?<![\\w])" + esc(id) + "(?![\\w])");
-      // Заменяем ID в СЫРОЙ строке, экранируя только куски вокруг него
-      for (const src of [scoped, url]) {
-        const m = idRe.exec(src);
-        if (m) {
-          return (
-            "^" +
-            esc(src.slice(0, m.index)) +
-            cap +
-            esc(src.slice(m.index + id.length))
-          );
-        }
-      }
-      return "";
+      const m = idRe.exec(scoped);
+      if (!m) return "";
+      const rest = esc(scoped.slice(m.index + id.length));
+      // Если хвоста после ID нет — требуем границу сегмента/параметра,
+      // чтобы «12345» не вытащилось из «12345xyz»; если хвост есть — он сам
+      // и является точным продолжением
+      return "^" + esc(scoped.slice(0, m.index)) + cap + (rest || "(?![^/?#&])");
     }
 
     // null — не найден, undefined — regex неверен, строка — ID
@@ -3423,13 +3757,15 @@
     function updateRememberSiteBtn() {
       const btn = modal.querySelector("#vmRememberSite");
       if (!btn) return;
-      const saved = (DATA.settings.userIdPatterns || []).some((p) => {
-        try {
-          return new RegExp(p).test(location.href);
-        } catch (e) {
-          return false;
-        }
-      });
+      // Сайт «запомнен», если есть паттерн, привязанный к его хосту
+      // (обученные паттерны содержат хост) — это переживает перезагрузку
+      // и не зависит от того, на какой странице сайта мы сейчас.
+      const escHost = location.hostname
+        .replace(/^www\./, "")
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const saved = (DATA.settings.userIdPatterns || []).some(
+        (p) => typeof p === "string" && p.includes(escHost),
+      );
       btn.textContent = saved
         ? t("prof.rememberSiteSaved")
         : t("prof.rememberSite");
@@ -3520,15 +3856,41 @@
       modal.querySelector("#vmDvdSpeed").disabled = !forever || !dvd;
     }
     syncProfileMsgControls();
-    const langSelect = modal.querySelector("#vmLang");
-    langSelect.value = uiLang();
-    langSelect.onchange = () => {
-      const lang = langSelect.value === "ru" ? "ru" : "en";
-      DATA.settings.lang = lang;
-      saveData(DATA);
-      GM_setValue(LANG_PREF_KEY, lang); // преференс для новых сайтов
-      applyLangToAllSites(lang);
-      rebuildUI();
+    // Кастомный селект языка
+    const langBtn = modal.querySelector("#vmLangBtn");
+    const langLabel = modal.querySelector("#vmLangLabel");
+    const langList = modal.querySelector("#vmLangList");
+    const LANG_NAMES = { en: "English", ru: "Русский" };
+    const syncLangSelect = () => {
+      const cur = uiLang();
+      langLabel.textContent = LANG_NAMES[cur] || LANG_NAMES.en;
+      langList.querySelectorAll(".vm-select-item").forEach((b) => {
+        b.classList.toggle("selected", b.dataset.lang === cur);
+      });
+    };
+    syncLangSelect();
+    langBtn.onclick = (e) => {
+      e.stopPropagation();
+      langList.hidden = !langList.hidden;
+    };
+    langList.querySelectorAll(".vm-select-item").forEach((b) => {
+      b.onclick = () => {
+        const lang = b.dataset.lang === "ru" ? "ru" : "en";
+        DATA.settings.lang = lang;
+        saveData(DATA);
+        GM_setValue(LANG_PREF_KEY, lang); // преференс для новых сайтов
+        applyLangToAllSites(lang);
+        rebuildUI();
+      };
+    });
+    // Клик мимо списка — закрыть
+    if (uiSelectCleanup) uiSelectCleanup();
+    const onDocClick = () => {
+      langList.hidden = true;
+    };
+    document.addEventListener("click", onDocClick);
+    uiSelectCleanup = () => {
+      document.removeEventListener("click", onDocClick);
     };
 
     // Export All Sites
@@ -3649,6 +4011,70 @@
         if (e.target === overlay) close();
       });
       overlay.querySelector('[data-help="close"]').addEventListener("click", close);
+    }
+
+    // ===== Одна форма редактирования за раз =====
+    let editConfirmEl = null;
+
+    // Диалог о несохранённых правках: сохранить / выбросить (клик мимо — отмена)
+    function showEditConfirm(onSave, onDiscard) {
+      if (editConfirmEl) editConfirmEl.remove();
+      const overlay = document.createElement("div");
+      overlay.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;pointer-events:auto;";
+      overlay.innerHTML = `
+        <div style="width:320px;max-width:92vw;background:linear-gradient(160deg,#1a1a2e,#16213e);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:18px;color:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;line-height:1.5;box-shadow:0 24px 80px rgba(0,0,0,0.6);">
+          <div style="font-size:14px;font-weight:700;color:#fff;margin:0 0 14px;">${t("edit.unsaved")}</div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button class="vm-btn vm-btn-ghost" data-edit="discard">${t("edit.discard")}</button>
+            <button class="vm-btn vm-btn-primary" data-edit="save">${t("edit.save")}</button>
+          </div>
+        </div>`;
+      shadow.appendChild(overlay);
+      editConfirmEl = overlay;
+      const close = () => {
+        overlay.remove();
+        if (editConfirmEl === overlay) editConfirmEl = null;
+      };
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) close(); // клик мимо — остаёмся в текущей форме
+      });
+      overlay.querySelector('[data-edit="save"]').addEventListener("click", () => {
+        close();
+        onSave();
+      });
+      overlay.querySelector('[data-edit="discard"]').addEventListener("click", () => {
+        close();
+        onDiscard();
+      });
+    }
+
+    // Переключение на другую форму редактирования: если текущая открыта —
+    // решаем, что делать с её правками (ничего не теряется молча)
+    function switchEdit(openForm, reopen) {
+      const current = modal.querySelector(".vm-edit-row");
+      const openFresh = () => {
+        renderLists();
+        reopen();
+      };
+      if (!current) {
+        openForm();
+        return;
+      }
+      const dirty = current._isDirty && current._isDirty();
+      if (!dirty) {
+        openFresh();
+        return;
+      }
+      showEditConfirm(
+        () => {
+          const saveBtn = current.querySelector(".vm-save-nick, .vm-save-prof");
+          if (saveBtn) saveBtn.click(); // сохранение уже перерисовывает список
+          else renderLists();
+          reopen();
+        },
+        openFresh,
+      );
     }
 
     // Bug report — тело issue подставляется на языке интерфейса
