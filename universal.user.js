@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.16
+// @version      2026.12.17
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -440,6 +440,7 @@
         span.appendChild(document.createTextNode(p.c));
         const tag = document.createElement("span");
         tag.textContent = ` (${p.label})`;
+        tag.className = "vm-nick-tag";
         tag.style.color = getColorFor(p.c);
         if (DATA.settings.nickBold) tag.style.fontWeight = "bold";
         span.appendChild(tag);
@@ -505,14 +506,25 @@
       "prof.rememberSiteAuto": "✓ Detected automatically",
       "prof.rememberTitle": "Site pattern (profile ID)",
       "prof.rememberUrl": "Test URL",
-      "prof.rememberIdPh": "ID on this page (for generation)",
+      "prof.rememberUrl2": "Second URL (optional)",
+      "prof.rememberIdPh": "ID (optional with two URLs)",
       "prof.rememberGen": "⚙ Generate",
       "prof.rememberPattern": "Pattern — regex, capture group = ID",
       "prof.rememberOk": "✓ ID: {id}",
+      "prof.rememberOk2": "✓ ID (second URL): {id}",
       "prof.rememberNone": "ID not found in this URL",
       "prof.rememberErr": "⚠ Invalid regex",
-      "prof.rememberHelp": "Checked against the page URL; the capture group is the user ID. Examples: /member/(\\d+), [?&]u=(\\d+)",
+      "prof.rememberHelp": "Checked against the page URL; the capture group is the user ID. With two URLs you can leave ID empty — the differing segment is detected automatically. Examples: /member/(\\d+), [?&]u=(\\d+)",
       "prof.rememberSave": "Save",
+      "prof.existsTitle": "Profile already exists",
+      "prof.existsCurrent": "Already saved",
+      "prof.existsNew": "Will be written",
+      "prof.existsId": "ID",
+      "prof.existsNick": "Nick",
+      "prof.existsMsg": "Text",
+      "prof.existsCancel": "Cancel",
+      "prof.existsEdit": "Edit",
+      "prof.existsOverwrite": "Overwrite",
       "toast.patternSaved": "✓ Pattern saved",
       "toast.patternExists": "Such pattern already exists",
       "toast.patternInvalid": "⚠ Invalid regex",
@@ -653,14 +665,25 @@
       "prof.rememberSiteAuto": "✓ Определяется автоматически",
       "prof.rememberTitle": "Паттерн сайта (ID профиля)",
       "prof.rememberUrl": "URL для проверки",
-      "prof.rememberIdPh": "ID на этой странице (для генерации)",
+      "prof.rememberUrl2": "Второй URL (необязательно)",
+      "prof.rememberIdPh": "ID (необязателен при двух URL)",
       "prof.rememberGen": "⚙ Сгенерировать",
       "prof.rememberPattern": "Паттерн — regex, группа захвата = ID",
       "prof.rememberOk": "✓ ID: {id}",
+      "prof.rememberOk2": "✓ ID (второй URL): {id}",
       "prof.rememberNone": "ID в этом URL не найден",
       "prof.rememberErr": "⚠ Неверный regex",
-      "prof.rememberHelp": "Проверяется по URL страницы; группа захвата — это ID пользователя. Примеры: /member/(\\d+), [?&]u=(\\d+)",
+      "prof.rememberHelp": "Проверяется по URL страницы; группа захвата — это ID пользователя. При двух URL можно не вводить ID — различающийся сегмент определится сам. Примеры: /member/(\\d+), [?&]u=(\\d+)",
       "prof.rememberSave": "Сохранить",
+      "prof.existsTitle": "Профиль уже есть",
+      "prof.existsCurrent": "Уже сохранено",
+      "prof.existsNew": "Будет записано",
+      "prof.existsId": "ID",
+      "prof.existsNick": "Ник",
+      "prof.existsMsg": "Текст",
+      "prof.existsCancel": "Отмена",
+      "prof.existsEdit": "Редактировать",
+      "prof.existsOverwrite": "Перезаписать",
       "toast.patternSaved": "✓ Паттерн сохранён",
       "toast.patternExists": "Такой паттерн уже есть",
       "toast.patternInvalid": "⚠ Неверный regex",
@@ -1223,6 +1246,7 @@
                 flex-direction: row;
                 gap: 8px;
                 margin-top: 8px;
+                position: relative;
             }
             .vm-add-row .vm-input { flex: 1; }
             /* Колонка ID+ник: оба поля одной ширины, как слот ID в строке */
@@ -1508,6 +1532,7 @@
                 gap: 8px;
                 margin-top: 8px;
                 align-items: center;
+                position: relative;
             }
             .vm-add-row-color .vm-input { flex: 1; }
             .vm-color-pick {
@@ -2022,7 +2047,9 @@
                         <option value="id-desc">${t("sort.idDesc")}</option>
                     </select>
                 </div>
-                <div class="vm-list" id="vmProfileList"></div>
+                <div class="vm-list-wrap">
+                    <div class="vm-list" id="vmProfileList"></div>
+                </div>
                 <div class="vm-add-row">
                     <div class="vm-add-col">
                         <input class="vm-input" id="vmNewProfId" placeholder="${t("ph.userId")}">
@@ -2518,7 +2545,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.16"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.17"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -3267,6 +3294,21 @@
     // События из Shadow DOM для window-слушателей приходят с target === uiHost
     const isOwnUi = (e) => !!uiHost && e.target === uiHost;
 
+    // Текст элемента без наших меток « (метка)» — метка не часть ника
+    function markedTextWithoutTags(el) {
+      const root =
+        (el.closest && el.closest("[data-vm-marked]")) || el;
+      if (!root.querySelector || !root.querySelector(".vm-nick-tag"))
+        return el.textContent;
+      let s = "";
+      for (const n of root.childNodes) {
+        if (n.nodeType === 3) s += n.textContent;
+        else if (n.nodeType === 1 && !n.classList.contains("vm-nick-tag"))
+          s += n.textContent;
+      }
+      return s;
+    }
+
     function tokenFromPoint(x, y) {
       let node = null;
       let offset = 0;
@@ -3284,6 +3326,16 @@
         }
       }
       if (!node) return "";
+      // Курсор на нашей метке «(метка)» — это не ник, берём ник перед ней
+      const hitTag =
+        node.nodeType === Node.ELEMENT_NODE
+          ? node.closest && node.closest(".vm-nick-tag")
+          : node.parentElement && node.parentElement.closest(".vm-nick-tag");
+      if (hitTag) {
+        let prev = hitTag.previousSibling;
+        while (prev && prev.nodeType !== 3) prev = prev.previousSibling;
+        return (prev && prev.textContent.trim()) || "";
+      }
       const el =
         node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
       if (!el || el === document.documentElement || el === document.body)
@@ -3292,7 +3344,8 @@
       // Слово = любые непробельные символы: ники бывают разные
       // (T.Hanks, xX-Name-xXx, [DR]Name, !Admin...). Запятая/двоеточие внутри
       // или точка в конце слова выдают фразу — такое именем не считаем.
-      const full = (el.textContent || "").replace(/\s+/g, " ").trim();
+      // Метки « (метка)» сами вставлены скриптом — в имя не входят.
+      const full = (markedTextWithoutTags(el) || "").replace(/\s+/g, " ").trim();
       if (full && full.length <= 40) {
         const words = full.split(" ");
         const nameLike = words.every(
@@ -3413,6 +3466,27 @@
       }
     }
 
+    // Плашка мишени — в «соседнюю» область, чтобы не перекрывать
+    // поля, которые заполняем. single/bulk — список ников (родной host),
+    // profnick — список профилей, правка — форма добавления своего таба.
+    const pickBannerHome = pickBanner.parentElement;
+    function mountPickBanner(mode, btnEl) {
+      let host = pickBannerHome;
+      if (mode === "profnick") {
+        const list = modal.querySelector("#vmProfileList");
+        host = (list && list.parentElement) || host;
+      } else if (mode === "editnick") {
+        const row = btnEl && btnEl.closest(".vm-edit-row");
+        if (row && row.querySelector(".vm-edit-id")) {
+          host = modal.querySelector(".vm-add-row") || host;
+        } else if (row && row.querySelector(".vm-edit-label")) {
+          host = modal.querySelector(".vm-add-row-color") || host;
+        }
+      }
+      if (host && pickBanner.parentElement !== host) host.appendChild(pickBanner);
+      pickBanner.hidden = false;
+    }
+
     function startPick(mode, targetEl, btnEl) {
       if (pickMode === mode && pickTargetEl === targetEl) {
         stopPick(true);
@@ -3424,7 +3498,7 @@
       pickTargetEl = targetEl;
       pickSavedValue = targetEl ? targetEl.value : "";
       pickBulkBase = bulkNicksTA.value;
-      pickBanner.hidden = false;
+      mountPickBanner(mode, btnEl);
       pickBanner.textContent = t(
         mode === "bulk" ? "pick.bannerBulk" : "pick.bannerSingle",
       );
@@ -3496,18 +3570,40 @@
       const text = modal.querySelector("#vmNewProfText").value.trim();
       const nick = modal.querySelector("#vmNewProfNick").value.trim();
       if (!id || !text) return showToast(t("toast.fillBoth"), true);
-      const prev = getProfData(id);
-      DATA.profileMessages[id] = {
-        msg: text,
-        nick,
-        createdAt: prev && prev.createdAt !== undefined ? prev.createdAt : Date.now(),
+      const doAdd = () => {
+        const prev = getProfData(id);
+        DATA.profileMessages[id] = {
+          msg: text,
+          nick,
+          createdAt: prev && prev.createdAt !== undefined ? prev.createdAt : Date.now(),
+        };
+        saveData(DATA);
+        modal.querySelector("#vmNewProfId").value = "";
+        modal.querySelector("#vmNewProfText").value = "";
+        modal.querySelector("#vmNewProfNick").value = "";
+        renderLists();
+        showToast(prev ? t("toast.saved") : t("toast.profileAddedOk"));
       };
-      saveData(DATA);
-      modal.querySelector("#vmNewProfId").value = "";
-      modal.querySelector("#vmNewProfText").value = "";
-      modal.querySelector("#vmNewProfNick").value = "";
-      renderLists();
-      showToast(t("toast.profileAddedOk"));
+      const prev = getProfData(id);
+      if (prev) {
+        // Не затираем молча: показываем, что уже записано, и даём выбор
+        showProfExists(
+          { id, nick: prev.nick || "", msg: prev.msg || "" },
+          nick,
+          text,
+          doAdd,
+          () => {
+            switchTab("profiles");
+            renderLists();
+            const b = [...modal.querySelectorAll(".vm-edit-btn")].find(
+              (x) => x.dataset.prof === id,
+            );
+            if (b) b.click();
+          },
+        );
+        return;
+      }
+      doAdd();
     };
 
     // ID текущего профиля → в форму добавления (только заполнить, без добавления).
@@ -3700,9 +3796,18 @@
       return url.slice(0, m.index) + "{id}" + url.slice(m.index + id.length);
     }
 
-    function suggestPattern(url, id) {
+    function suggestPattern(url, id, url2) {
       const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // ID можно не вводить: при двух URL он угадывается из различий
+      if (!id && url2) id = guessId(url, url2);
+      if (!id) return "";
       const cap = /^\d+$/.test(id) ? "(\\d+)" : "([^/?#&]+)";
+      // Два примера одного сайта: различающиеся сегменты — джокеры,
+      // сегмент с ID — группа захвата. Работает для всех профилей сайта.
+      if (url2) {
+        const gen = generalizePattern(url, id, url2, esc, cap);
+        if (gen) return gen;
+      }
       let u;
       try {
         u = new URL(url);
@@ -3720,6 +3825,56 @@
       // чтобы «12345» не вытащилось из «12345xyz»; если хвост есть — он сам
       // и является точным продолжением
       return "^" + esc(scoped.slice(0, m.index)) + cap + (rest || "(?![^/?#&])");
+    }
+
+    // Обобщение по двум URL: сравнение посегментно
+    // (совпадающие — литерал, различающиеся — джокер, сегмент с ID — захват)
+    function generalizePattern(url1, id, url2, esc, cap) {
+      try {
+        if (!id) return "";
+        const u1 = new URL(url1);
+        const u2 = new URL(url2);
+        const p1 = (u1.origin + u1.pathname + u1.search).split("/");
+        const p2 = (u2.origin + u2.pathname + u2.search).split("/");
+        if (p1.length !== p2.length) return "";
+        const idx = p1.findIndex((seg) => seg === id);
+        if (idx === -1) return "";
+        const out = [];
+        for (let i = 0; i < p1.length; i++) {
+          if (i === idx) out.push(cap);
+          else if (p1[i] === p2[i]) out.push(esc(p1[i]));
+          else out.push("[^/?#&]+");
+        }
+        return "^" + out.join("/");
+      } catch (e) {
+        return "";
+      }
+    }
+
+    // Сегменты, различающиеся между двумя URL — кандидаты в ID
+    function diffSegments(url1, url2) {
+      try {
+        const u1 = new URL(url1);
+        const u2 = new URL(url2);
+        const p1 = (u1.origin + u1.pathname + u1.search).split("/");
+        const p2 = (u2.origin + u2.pathname + u2.search).split("/");
+        if (p1.length !== p2.length) return [];
+        const out = [];
+        for (let i = 0; i < p1.length; i++) {
+          if (p1[i] && p1[i] !== p2[i]) out.push(p1[i]);
+        }
+        return out;
+      } catch (e) {
+        return [];
+      }
+    }
+
+    // Угаданный ID: из различающихся сегментов предпочитаем последний
+    // числовой (обычно ID — в хвосте URL), иначе — последний различающийся
+    function guessId(url1, url2) {
+      const cand = diffSegments(url1, url2);
+      const nums = cand.filter((s) => /^\d+$/.test(s));
+      return nums[nums.length - 1] || cand[cand.length - 1] || "";
     }
 
     // null — не найден, undefined — regex неверен, строка — ID
@@ -3747,6 +3902,9 @@
           <div style="font-size:11px;color:#888;margin:0 0 4px;">${t("prof.rememberUrl")}</div>
           <input class="vm-input" id="vmRsUrl" style="margin-bottom:10px;">
 
+          <div style="font-size:11px;color:#888;margin:0 0 4px;">${t("prof.rememberUrl2")}</div>
+          <input class="vm-input" id="vmRsUrl2" style="margin-bottom:10px;">
+
           <div style="display:flex;gap:6px;margin-bottom:10px;">
             <input class="vm-input" id="vmRsId" placeholder="${t("prof.rememberIdPh")}" style="flex:1;">
             <button class="vm-btn vm-btn-ghost" id="vmRsGen" style="flex-shrink:0;">${t("prof.rememberGen")}</button>
@@ -3755,7 +3913,7 @@
           <div style="font-size:11px;color:#888;margin:0 0 4px;">${t("prof.rememberPattern")}</div>
           <input class="vm-input" id="vmRsPattern" style="font-family:monospace;margin-bottom:8px;">
 
-          <div id="vmRsPreview" style="min-height:20px;font-size:12px;margin:0 0 10px;"></div>
+          <div id="vmRsPreview" style="min-height:20px;font-size:12px;margin:0 0 10px;white-space:pre-line;"></div>
 
           <div style="font-size:11px;color:#777;margin:0 0 14px;">${t("prof.rememberHelp")}</div>
 
@@ -3768,33 +3926,84 @@
       shadow.appendChild(overlay);
 
       const urlIn = overlay.querySelector("#vmRsUrl");
+      const url2In = overlay.querySelector("#vmRsUrl2");
       const idIn = overlay.querySelector("#vmRsId");
       const patIn = overlay.querySelector("#vmRsPattern");
       const preview = overlay.querySelector("#vmRsPreview");
       urlIn.value = location.href;
 
       const refreshPreview = () => {
-        const id = extractByPattern(patIn.value.trim(), urlIn.value.trim());
-        if (id === undefined) {
+        const pat = patIn.value.trim();
+        const url2 = url2In.value.trim();
+        const id1 = extractByPattern(pat, urlIn.value.trim());
+        const id2 = url2 ? extractByPattern(pat, url2) : undefined;
+        if (id1 === undefined || id2 === undefined) {
           preview.style.color = "#e0a13d";
           preview.textContent = t("prof.rememberErr");
-        } else if (id === null) {
+        } else if (id1 === null || id2 === null) {
           preview.style.color = "#e05c5c";
           preview.textContent = t("prof.rememberNone");
         } else {
           preview.style.color = "#7dcea0";
-          preview.textContent = t("prof.rememberOk", { id });
+          const lines = [t("prof.rememberOk", { id: id1 })];
+          if (url2) lines.push(t("prof.rememberOk2", { id: id2 }));
+          preview.textContent = lines.join("\n");
+        }
+      };
+
+      // ID можно не вводить: при двух URL угадываем из различий
+      // и сразу генерируем паттерн (поле заполняется само)
+      const maybeAutoId = () => {
+        const u1 = urlIn.value.trim();
+        const u2 = url2In.value.trim();
+        if (!u1 || !u2) return false;
+        const guess = guessId(u1, u2);
+        if (!guess) return false;
+        const cur = idIn.value.trim();
+        if (!cur || idIn.dataset.auto === cur) {
+          idIn.value = guess;
+          idIn.dataset.auto = guess;
+        }
+        return true;
+      };
+
+      const autoGenerate = () => {
+        if (!maybeAutoId()) return;
+        const u1 = urlIn.value.trim();
+        const u2 = url2In.value.trim();
+        const id = idIn.value.trim();
+        if (!id) return;
+        const pat = suggestPattern(u1, id, u2);
+        if (pat) {
+          patIn.value = pat;
+          refreshPreview();
         }
       };
 
       overlay.querySelector("#vmRsGen").onclick = () => {
-        const pat = suggestPattern(urlIn.value.trim(), idIn.value.trim());
+        maybeAutoId();
+        const pat = suggestPattern(
+          urlIn.value.trim(),
+          idIn.value.trim(),
+          url2In.value.trim(),
+        );
         if (!pat) return showToast(t("toast.patternNoId"), true);
         patIn.value = pat;
         refreshPreview();
       };
       patIn.oninput = refreshPreview;
-      urlIn.oninput = refreshPreview;
+      urlIn.oninput = () => {
+        autoGenerate();
+        refreshPreview();
+      };
+      url2In.oninput = () => {
+        autoGenerate();
+        refreshPreview();
+      };
+      idIn.oninput = () => {
+        if (idIn.value.trim() !== idIn.dataset.auto) delete idIn.dataset.auto;
+        refreshPreview();
+      };
 
       overlay.querySelector("#vmRsCancel").onclick = () => overlay.remove();
       overlay.addEventListener("click", (e) => {
@@ -4096,6 +4305,46 @@
 
     // ===== Одна форма редактирования за раз =====
     let editConfirmEl = null;
+
+    // Диалог «профиль уже есть»: показывает сохранённые данные,
+    // перезаписать новыми / открыть правку (клик мимо — отмена)
+    function showProfExists(existing, newNick, newMsg, onOverwrite, onEdit) {
+      const overlay = document.createElement("div");
+      overlay.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;pointer-events:auto;";
+      const cell = (label, val) =>
+        `<div style="margin:0 0 6px;"><div style="font-size:10px;color:#888;">${label}</div><div style="white-space:pre-wrap;word-break:break-all;color:#e0e0e0;">${escapeHtml(val) || "—"}</div></div>`;
+      overlay.innerHTML = `
+        <div style="width:360px;max-width:92vw;background:linear-gradient(160deg,#1a1a2e,#16213e);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:18px;color:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;line-height:1.5;box-shadow:0 24px 80px rgba(0,0,0,0.6);">
+          <div style="font-size:14px;font-weight:700;color:#fff;margin:0 0 12px;">${t("prof.existsTitle")}</div>
+          <div style="font-size:11px;color:#888;margin:0 0 4px;">${t("prof.existsCurrent")}</div>
+          ${cell(t("prof.existsId"), existing.id)}
+          ${cell(t("prof.existsNick"), existing.nick)}
+          ${cell(t("prof.existsMsg"), existing.msg)}
+          <div style="font-size:11px;color:#888;margin:12px 0 4px;">${t("prof.existsNew")}</div>
+          ${cell(t("prof.existsNick"), newNick)}
+          ${cell(t("prof.existsMsg"), newMsg)}
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
+            <button class="vm-btn vm-btn-ghost" data-ex="cancel" style="flex:1 1 0;min-width:0;padding:8px 10px;font-size:12px;">${t("prof.existsCancel")}</button>
+            <button class="vm-btn vm-btn-ghost" data-ex="edit" style="flex:1 1 0;min-width:0;padding:8px 10px;font-size:12px;">${t("prof.existsEdit")}</button>
+            <button class="vm-btn vm-btn-primary" data-ex="overwrite" style="flex:1 1 0;min-width:0;padding:8px 10px;font-size:12px;">${t("prof.existsOverwrite")}</button>
+          </div>
+        </div>`;
+      shadow.appendChild(overlay);
+      const close = () => overlay.remove();
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) close();
+      });
+      overlay.querySelector('[data-ex="cancel"]').onclick = close;
+      overlay.querySelector('[data-ex="overwrite"]').onclick = () => {
+        close();
+        onOverwrite();
+      };
+      overlay.querySelector('[data-ex="edit"]').onclick = () => {
+        close();
+        onEdit();
+      };
+    }
 
     // Диалог о несохранённых правках: сохранить / выбросить (клик мимо — отмена)
     function showEditConfirm(onSave, onDiscard) {
