@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.17
+// @version      2026.12.18
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -525,6 +525,11 @@
       "prof.existsCancel": "Cancel",
       "prof.existsEdit": "Edit",
       "prof.existsOverwrite": "Overwrite",
+      "label.title": "Nick has a label",
+      "label.current": "Current text",
+      "label.suggest": "Nick label",
+      "label.keep": "Keep",
+      "label.replace": "Replace",
       "toast.patternSaved": "✓ Pattern saved",
       "toast.patternExists": "Such pattern already exists",
       "toast.patternInvalid": "⚠ Invalid regex",
@@ -684,6 +689,11 @@
       "prof.existsCancel": "Отмена",
       "prof.existsEdit": "Редактировать",
       "prof.existsOverwrite": "Перезаписать",
+      "label.title": "У ника есть метка",
+      "label.current": "Сейчас в тексте",
+      "label.suggest": "Метка ника",
+      "label.keep": "Оставить",
+      "label.replace": "Заменить",
       "toast.patternSaved": "✓ Паттерн сохранён",
       "toast.patternExists": "Такой паттерн уже есть",
       "toast.patternInvalid": "⚠ Неверный regex",
@@ -2545,7 +2555,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.17"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.18"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -3270,6 +3280,18 @@
     let pickSavedValue = "";
     let pickBulkBase = "";
     let pickToken = "";
+    // Поле текста профиля + его исходное значение (для живой метки и отката)
+    let pickTextEl = null;
+    let pickSavedText = "";
+
+    function pickTextElFor(mode, target) {
+      if (target === profNickEl) return modal.querySelector("#vmNewProfText");
+      if (mode === "editnick" && target) {
+        const row = target.closest(".vm-edit-row");
+        return (row && row.querySelector(".vm-edit-text")) || null;
+      }
+      return null;
+    }
 
     // Тултипы сайта мешают превью — на время мишени гасим title и hover-события
     const pickTitles = new Map();
@@ -3406,6 +3428,15 @@
         return;
       }
       if (pickTargetEl) pickTargetEl.value = token || pickSavedValue;
+      // Живой предпросмотр: метка ника сразу в тексте профиля, как ник в своём поле
+      if (pickTextEl) {
+        const d = token ? getNickData(token) : null;
+        const label = d && d.label ? d.label : "";
+        const canFill =
+          pickMode === "profnick" || !(pickSavedText || "").trim();
+        if (label && canFill) pickTextEl.value = label;
+        else pickTextEl.value = pickSavedText;
+      }
     }
 
     // Гасим всплытие hover-событий, чтобы тултипы сайта не всплывали над превью
@@ -3439,6 +3470,57 @@
       e.stopPropagation();
     }
 
+    // Метка ника (vm-nick-tag) → текст профиля.
+    // force: подставить всегда (форма добавления); иначе — только если текст пуст,
+    // а при непустом спросить.
+    function applyNickLabel(nick, textEl, force) {
+      if (!textEl) return;
+      const d = getNickData(nick);
+      const label = d && d.label ? d.label : "";
+      if (!label) return;
+      const cur = (textEl.value || "").trim();
+      if (!cur || cur === label) {
+        textEl.value = label;
+        return;
+      }
+      if (force) {
+        textEl.value = label;
+        return;
+      }
+      showLabelConfirm(cur, label, () => {
+        textEl.value = label;
+      });
+    }
+
+    // Вопрос: в тексте уже что-то есть — заменить меткой ника?
+    function showLabelConfirm(current, label, onReplace) {
+      const overlay = document.createElement("div");
+      overlay.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;pointer-events:auto;";
+      const cell = (title, val) =>
+        `<div style="margin:0 0 6px;"><div style="font-size:10px;color:#888;">${title}</div><div style="white-space:pre-wrap;word-break:break-all;color:#e0e0e0;">${escapeHtml(val) || "—"}</div></div>`;
+      overlay.innerHTML = `
+        <div style="width:340px;max-width:92vw;background:linear-gradient(160deg,#1a1a2e,#16213e);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:18px;color:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;line-height:1.5;box-shadow:0 24px 80px rgba(0,0,0,0.6);">
+          <div style="font-size:14px;font-weight:700;color:#fff;margin:0 0 12px;">${t("label.title")}</div>
+          ${cell(t("label.current"), current)}
+          ${cell(t("label.suggest"), label)}
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
+            <button class="vm-btn vm-btn-ghost" data-lb="keep" style="flex:1 1 0;min-width:0;padding:8px 10px;font-size:12px;">${t("label.keep")}</button>
+            <button class="vm-btn vm-btn-primary" data-lb="replace" style="flex:1 1 0;min-width:0;padding:8px 10px;font-size:12px;">${t("label.replace")}</button>
+          </div>
+        </div>`;
+      shadow.appendChild(overlay);
+      const close = () => overlay.remove();
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) close();
+      });
+      overlay.querySelector('[data-lb="keep"]').onclick = close;
+      overlay.querySelector('[data-lb="replace"]').onclick = () => {
+        close();
+        onReplace();
+      };
+    }
+
     function onPickClick(e) {
       if (!pickMode || isOwnUi(e)) return;
       e.preventDefault();
@@ -3453,8 +3535,19 @@
         return;
       }
       // одиночный режим: черновик уже в поле — фиксируем без дублей
-      if (pickTargetEl) pickTargetEl.value = pickToken;
+      const nick = pickToken;
+      const target = pickTargetEl;
+      const mode = pickMode;
+      if (target) target.value = nick;
       stopPick(false);
+      // Метка ника → текст профиля (добавление: всегда; правка: если пусто / вопрос)
+      if (target === profNickEl) {
+        applyNickLabel(nick, modal.querySelector("#vmNewProfText"), true);
+      } else if (mode === "editnick" && target) {
+        const row = target.closest(".vm-edit-row");
+        const textEl = row && row.querySelector(".vm-edit-text");
+        if (textEl) applyNickLabel(nick, textEl, false);
+      }
     }
 
     function onPickKey(e) {
@@ -3497,6 +3590,8 @@
       pickToken = "";
       pickTargetEl = targetEl;
       pickSavedValue = targetEl ? targetEl.value : "";
+      pickTextEl = pickTextElFor(mode, targetEl);
+      pickSavedText = pickTextEl ? pickTextEl.value : "";
       pickBulkBase = bulkNicksTA.value;
       mountPickBanner(mode, btnEl);
       pickBanner.textContent = t(
@@ -3510,6 +3605,7 @@
       if (!pickMode) return;
       if (restore) {
         if (pickTargetEl) pickTargetEl.value = pickSavedValue;
+        if (pickTextEl) pickTextEl.value = pickSavedText;
         if (pickMode === "bulk") {
           bulkNicksTA.value = pickBulkBase;
           refreshBulkCounter();
@@ -3518,6 +3614,8 @@
       pickMode = null;
       pickToken = "";
       pickTargetEl = null;
+      pickTextEl = null;
+      pickSavedText = "";
       pickBanner.hidden = true;
       pickSingleBtn.classList.remove("active");
       pickBulkBtn.classList.remove("active");
