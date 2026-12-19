@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.18
+// @version      2026.12.19
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -2555,7 +2555,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.18"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.19"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -3925,41 +3925,94 @@
       return "^" + esc(scoped.slice(0, m.index)) + cap + (rest || "(?![^/?#&])");
     }
 
-    // Обобщение по двум URL: сравнение посегментно
-    // (совпадающие — литерал, различающиеся — джокер, сегмент с ID — захват)
+    // Параметры запроса парами [key, value, hasEq]; порядок как в URL
+    function queryPairs(search) {
+      if (!search || search === "?") return [];
+      return search
+        .slice(1)
+        .split("&")
+        .filter(Boolean)
+        .map((kv) => {
+          const i = kv.indexOf("=");
+          return i === -1 ? [kv, "", false] : [kv.slice(0, i), kv.slice(i + 1), true];
+        });
+    }
+
+    // Обобщение по двум URL: сегменты пути и параметры запроса сравниваются
+    // по-отдельности. Совпадающие — литерал, различающиеся — джокер,
+    // кусок с ID — группа захвата. Работает и для /seller/name/123/,
+    // и для ?showuser=123.
     function generalizePattern(url1, id, url2, esc, cap) {
       try {
         if (!id) return "";
         const u1 = new URL(url1);
         const u2 = new URL(url2);
-        const p1 = (u1.origin + u1.pathname + u1.search).split("/");
-        const p2 = (u2.origin + u2.pathname + u2.search).split("/");
+        const p1 = (u1.origin + u1.pathname).split("/");
+        const p2 = (u2.origin + u2.pathname).split("/");
         if (p1.length !== p2.length) return "";
-        const idx = p1.findIndex((seg) => seg === id);
-        if (idx === -1) return "";
-        const out = [];
+        const q1 = queryPairs(u1.search);
+        const q2 = queryPairs(u2.search);
+        if (q1.length !== q2.length) return "";
+        const q2map = new Map(q2.map((p) => [p[0], p]));
+        let idUsed = false;
+
+        const pathParts = [];
         for (let i = 0; i < p1.length; i++) {
-          if (i === idx) out.push(cap);
-          else if (p1[i] === p2[i]) out.push(esc(p1[i]));
-          else out.push("[^/?#&]+");
+          if (!idUsed && p1[i] === id) {
+            pathParts.push(cap);
+            idUsed = true;
+          } else if (p1[i] === p2[i]) {
+            pathParts.push(esc(p1[i]));
+          } else {
+            pathParts.push("[^/?#&]+");
+          }
         }
-        return "^" + out.join("/");
+
+        const queryParts = [];
+        for (const [k, v1, hasEq] of q1) {
+          const other = q2map.get(k);
+          if (!other) return "";
+          const v2 = other[1];
+          const hasEq2 = other[2];
+          if (v1 === v2 && hasEq === hasEq2) {
+            queryParts.push(hasEq ? esc(k + "=" + v1) : esc(k));
+          } else if (!idUsed && v1 === id) {
+            queryParts.push(esc(k + "=") + cap);
+            idUsed = true;
+          } else {
+            queryParts.push(esc(k + "=") + "[^/?#&]+");
+          }
+        }
+
+        if (!idUsed) return "";
+        let s = pathParts.join("/");
+        if (queryParts.length) s += "\\?" + queryParts.join("&");
+        if (u1.hash || u2.hash) {
+          if (u1.hash !== u2.hash) return "";
+          s += esc(u1.hash);
+        }
+        return "^" + s;
       } catch (e) {
         return "";
       }
     }
 
-    // Сегменты, различающиеся между двумя URL — кандидаты в ID
+    // Кандидаты в ID: различающиеся сегменты пути и значения query-параметров
     function diffSegments(url1, url2) {
       try {
         const u1 = new URL(url1);
         const u2 = new URL(url2);
-        const p1 = (u1.origin + u1.pathname + u1.search).split("/");
-        const p2 = (u2.origin + u2.pathname + u2.search).split("/");
-        if (p1.length !== p2.length) return [];
         const out = [];
-        for (let i = 0; i < p1.length; i++) {
-          if (p1[i] && p1[i] !== p2[i]) out.push(p1[i]);
+        const p1 = (u1.origin + u1.pathname).split("/");
+        const p2 = (u2.origin + u2.pathname).split("/");
+        if (p1.length === p2.length) {
+          for (let i = 0; i < p1.length; i++) {
+            if (p1[i] && p1[i] !== p2[i]) out.push(p1[i]);
+          }
+        }
+        const q2map = new Map(queryPairs(u2.search).map((p) => [p[0], p[1]]));
+        for (const [k, v] of queryPairs(u1.search)) {
+          if (q2map.has(k) && q2map.get(k) !== v) out.push(v);
         }
         return out;
       } catch (e) {
