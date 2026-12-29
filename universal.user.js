@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.19
+// @version      2026.12.20
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -21,6 +21,29 @@
 
 (function () {
   "use strict";
+
+  // Страницы капчи Cloudflare — скрипт не запускаем (без FAB, панели и подсветки)
+  function isCloudflareChallenge() {
+    try {
+      if (/\/cdn-cgi\/challenge/i.test(location.href)) return true;
+      const title = document.title || "";
+      if (
+        /^just a moment/i.test(title) ||
+        /attention required/i.test(title) ||
+        /verify you are human/i.test(title) ||
+        /^please wait/i.test(title)
+      )
+        return true;
+      if (
+        document.querySelector(
+          "#challenge-form, #challenge-stage, #cf-challenge-running, #challenge-error-text, [id^=cf-challenge]",
+        )
+      )
+        return true;
+    } catch (e) {}
+    return false;
+  }
+  if (isCloudflareChallenge()) return;
 
   // ========== КОНСТАНТЫ ==========
   const DOMAIN = location.hostname.replace(/^www\./, "");
@@ -2555,7 +2578,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.19"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.20"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
