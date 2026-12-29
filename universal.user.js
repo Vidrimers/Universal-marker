@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Universal Marker
 // @namespace    https://github.com/Vidrimers/Universal-marker
-// @version      2026.12.20
+// @version      2026.12.21
 // @description  Universal nickname highlighting + profile messages. Works on any site. / Универсальная подсветка ников + надписи на профилях.
 // @author       Vidrimers
 // @license      CC BY-NC-ND 4.0
@@ -323,6 +323,54 @@
   }
 
   let pattern = buildPattern();
+
+  // Флаг на время перерисовки страницы — observer не должен наложить метки дважды
+  let rehighlighting = false;
+
+  // Живая перерисовка подсветки: снять наши метки, поставить заново по DATA.
+  // Вызывается после добавления/правки/удаления ника — F5 не нужен.
+  function rehighlightPage() {
+    rehighlighting = true;
+    try {
+      const spans = document.querySelectorAll(`[${MARKER_ATTR}]`);
+      spans.forEach((span) => {
+        // Не трогаем наш UI (Shadow host) и якорь FAB
+        if (uiHost && (span === uiHost || span.contains(uiHost))) return;
+        if (span.classList && span.classList.contains("vm-fab-anchor")) return;
+        let text = "";
+        for (const n of span.childNodes) {
+          if (n.nodeType === 3) text += n.textContent;
+          else if (n.nodeType === 1 && !n.classList.contains("vm-nick-tag"))
+            text += n.textContent;
+        }
+        const parent = span.parentNode;
+        if (!parent) return;
+        if (text) parent.replaceChild(document.createTextNode(text), span);
+        else parent.removeChild(span);
+      });
+      pattern = buildPattern();
+      processNode(document.body);
+    } finally {
+      rehighlighting = false;
+    }
+  }
+
+  // Центральное сообщение профиля — появляется/обновляется/гаснет без перезагрузки
+  function syncCenterMsg() {
+    if (centerMsg && !document.body.contains(centerMsg.overlay))
+      centerMsg = null; // уже автоскрылось
+    const userId = getEffectiveUserId();
+    const prof = userId ? getProfData(userId) : null;
+    const text = prof && prof.msg ? prof.msg : "";
+    if (text) {
+      if (!centerMsg) showCenterMessage(text);
+      else centerMsg.msg.textContent = text;
+    } else if (centerMsg) {
+      centerMsg.overlay.remove();
+      if (centerMsg.hideTimer) clearTimeout(centerMsg.hideTimer);
+      centerMsg = null;
+    }
+  }
 
   // ── Мониторинг переименований Steam ──
   // Берём все ники у которых есть steamId64, запрашиваем актуальные имена через прокси,
@@ -2537,6 +2585,7 @@
         saveData(DATA);
         quickText.value = "";
         renderLists();
+        syncCenterMsg();
         switchTab("profiles");
         showToast(exists ? t("toast.profileUpdated") : t("toast.profileAdded"));
       };
@@ -2578,7 +2627,7 @@
     })();
 
     // ========== ПРОВЕРКА ОБНОВЛЕНИЙ ==========
-    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.20"; // берётся из @version шапки
+    const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "2026.12.21"; // берётся из @version шапки
     const UPDATE_URL =
       "https://raw.githubusercontent.com/Vidrimers/Universal-marker/refs/heads/master/universal.user.js";
     const INSTALL_URL =
@@ -2912,6 +2961,7 @@
             saveData(DATA);
             pattern = buildPattern();
             renderLists();
+            rehighlightPage();
             showToast(t("toast.saved"));
           };
           editRow.querySelector(".vm-cancel-nick").onclick = () =>
@@ -3056,6 +3106,7 @@
             };
             saveData(DATA);
             renderLists();
+            syncCenterMsg();
             showToast(t("toast.saved"));
           };
           row.querySelector(".vm-cancel-prof").onclick = () => renderLists();
@@ -3077,6 +3128,7 @@
           saveData(DATA);
           pattern = buildPattern();
           renderLists();
+          rehighlightPage();
           showToast(t("toast.deleted"));
         };
       });
@@ -3085,6 +3137,7 @@
           delete DATA.profileMessages[btn.dataset.prof];
           saveData(DATA);
           renderLists();
+          syncCenterMsg();
           showToast(t("toast.deleted"));
         };
       });
@@ -3111,6 +3164,7 @@
       modal.querySelector("#vmNewLabel").value = "";
       // color picker остаётся — удобно добавлять несколько ников с одним цветом
       renderLists();
+      rehighlightPage();
       showToast(exists ? t("toast.labelUpdated", { nick }) : t("toast.nickAdded"));
     };
 
@@ -3281,6 +3335,7 @@
       bulkCounter.textContent = `0 / ${MAX_BULK}`;
       bulkCounter.className = "vm-bulk-counter";
       renderLists();
+      rehighlightPage();
       const parts = [];
       if (added) parts.push(t("bulk.addedPart", { n: added }));
       if (updated) parts.push(t("bulk.updatedPart", { n: updated }));
@@ -3703,6 +3758,7 @@
         modal.querySelector("#vmNewProfText").value = "";
         modal.querySelector("#vmNewProfNick").value = "";
         renderLists();
+        syncCenterMsg();
         showToast(prev ? t("toast.saved") : t("toast.profileAddedOk"));
       };
       const prev = getProfData(id);
@@ -4654,6 +4710,7 @@
   });
 
   const observer = new MutationObserver((mutations) => {
+    if (rehighlighting) return;
     for (const mut of mutations) {
       for (const node of mut.addedNodes) {
         const el = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
